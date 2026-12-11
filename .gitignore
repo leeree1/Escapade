@@ -1,0 +1,16 @@
+.terraform/
+*.tfstate*
+.DS_Store
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Lokalne zmienne środowiskowe (klucze API nigdy nie trafiają do repo)
+.env
+.env*.local
+.vercel
+storybook-static/

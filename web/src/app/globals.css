@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+/*
+  Paleta "neon w kosmosie": prawie czarne tło, chłodny neonowy cyjan jako główny akcent,
+  magenta jako drugi akcent (alarm, sprawca), zieleń dla sukcesu.
+  Pary tekst/tło spełniają WCAG AA (kontrast min. 4.5:1): jasny tekst zawsze na ciemnym tle.
+*/
+@theme inline {
+  --color-void: #060a14;
+  --color-panel: #0c1324;
+  --color-raised: #152039;
+  --color-line: #263a63;
+  --color-star: #e8f1ff;
+  --color-dim: #9aabcb;
+  --color-neon: #38e1ff;
+  --color-neon-strong: #8cefff;
+  --color-plasma: #ff5fd9;
+  --color-warn: #ffb547;
+  --color-alert: #ff8080;
+  --color-ok: #5cf2b5;
+  --font-heading: var(--font-orbitron), "Segoe UI", sans-serif;
+  --font-body: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+/* Gwiazdy z samych gradientów CSS: zero obrazków do pobrania. */
+body {
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 72% 12%, #cfe9ff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 38% 62%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 86% 48%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 22% 84%, #ffd6f5 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 58% 90%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 94% 82%, #cfe9ff 50%, transparent 51%),
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgb(56 225 255 / 0.12), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, rgb(255 95 217 / 0.1), transparent 60%),
+    var(--color-void);
+  background-size:
+    320px 320px,
+    260px 260px,
+    400px 400px,
+    300px 300px,
+    360px 360px,
+    280px 280px,
+    340px 340px,
+    100% 100%,
+    100% 100%,
+    100% 100%;
+  background-attachment: fixed;
+  color: var(--color-star);
+  font-family: var(--font-body);
+}
+
+/* Wyraźny fokus dla nawigacji klawiaturą. */
+:focus-visible {
+  outline: 3px solid var(--color-neon);
+  outline-offset: 2px;
+}
+
+/* Ramka gry: "ekran konsoli" z neonową poświatą. Wszystko dzieje się wewnątrz niej. */
+.game-frame {
+  background: linear-gradient(180deg, rgb(12 19 36 / 0.92), rgb(6 10 20 / 0.96));
+  border: 1px solid rgb(56 225 255 / 0.35);
+  box-shadow:
+    0 0 0 1px rgb(56 225 255 / 0.08),
+    0 0 40px rgb(56 225 255 / 0.12),
+    inset 0 0 60px rgb(56 225 255 / 0.04);
+}
+
+/* Szklany panel na scenie (HUD, dymki, log). */
+.glass {
+  background: rgb(10 16 32 / 0.86);
+  border: 1px solid rgb(56 225 255 / 0.3);
+  backdrop-filter: blur(6px);
+}
+
+.neon-text {
+  text-shadow: 0 0 12px rgb(56 225 255 / 0.55);
+}
+
+/* Delikatne linie skanowania, jak na starym monitorze. Tylko dekoracja. */
+.scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px);
+}
+
+.animate-rise {
+  animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.animate-stamp {
+  animation: stamp 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.typing-dot {
+  animation: blink 1.2s infinite both;
+}
+
+.blink-slow {
+  animation: blink 2.4s infinite both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* Postacie w scenie: chód (nogi i ręce na zmianę) i pulsujący znacznik "w zasięgu". */
+.figure .leg,
+.figure .arm {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+
+.figure.walking .leg-a,
+.figure.walking .arm-b {
+  animation: swing 0.42s ease-in-out infinite alternate;
+}
+
+.figure.walking .leg-b,
+.figure.walking .arm-a {
+  animation: swing 0.42s ease-in-out infinite alternate-reverse;
+}
+
+.pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* Hologram IRIS lekko unosi się i migocze. */
+.hover {
+  animation: bob 2.6s ease-in-out infinite;
+}
+
+.flicker {
+  animation: flicker 3s linear infinite;
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+/* Znaczek "?" nad głową postaci lekko podskakuje. */
+.bob {
+  animation: bob 1.4s ease-in-out infinite;
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes flicker {
+  0%,
+  92%,
+  100% {
+    opacity: 0.9;
+  }
+  94% {
+    opacity: 0.4;
+  }
+  96% {
+    opacity: 0.85;
+  }
+}
+
+/* Szacunek dla ustawienia systemowego "ogranicz ruch": wyłączamy animacje i płynne przewijanie. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .figure .leg,
+  .figure .arm,
+  .pulse-ring,
+  .bob,
+  .hover,
+  .flicker,
+  .blink-slow {
+    animation: none !important;
+  }
+}
+
+/* Ludziki pixel-art (TownMap): pętla animacji ustawia data-walking i --facing, a CSS dobiera wygląd. */
+.walker .facing {
+  transform: scaleX(var(--facing, 1));
+}
+
+/* W marszu lekko podskakują (2 klatki, bez wygładzania, jak w starych grach). */
+.sprite.walking,
+.walker[data-walking="true"] .sprite {
+  animation: hop 0.32s steps(2) infinite;
+}
+
+.walker .bed-only {
+  display: none;
+}
+
+.walker[data-sleeping="true"][data-walking="false"] .bed-only {
+  display: block;
+}
+
+.walker[data-sleeping="true"][data-walking="false"] .awake-only {
+  display: none;
+}
+
+@keyframes hop {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walker .sprite {
+    animation: none !important;
+  }
+}
