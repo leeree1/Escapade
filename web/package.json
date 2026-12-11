@@ -2,7 +2,7 @@
   "name": "escapade-web",
   "version": "2.0.0",
   "private": true,
-  "description": "Escapade: Station Alive (formerly NaSpontanie): a tiny life sim on a space station, with residents you can talk to through Claude",
+  "description": "Escapade: Station Alive, a tiny life sim on a space station, with residents you can talk to through Claude",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

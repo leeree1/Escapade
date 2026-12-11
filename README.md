@@ -1,7 +1,5 @@
 # Escapade: Station Alive
 
-> Dawniej **NaSpontanie** · Formerly **NaSpontanie**
-
 [🇵🇱 Polski](#-polski) · [🇬🇧 English](#-english)
 
 ---
@@ -17,7 +15,7 @@
 - Jeden tick to 10 minut czasu w miasteczku. Grę można zatrzymać i przyspieszyć (1x/2x/4x).
 - **Kliknięcie ludzika** pokazuje jego myśli, potrzeby i pamięć oraz otwiera jego **terminal**. Możesz napisać do mieszkańca, np. „go grab some food”, a on odpowie w swojej roli i zrobi to w miasteczku.
 
-Projekt zaczynał jako zespołowa aplikacja **NaSpontanie** do planowania wycieczek (web w HTML/JS + aplikacja mobilna we Flutterze). Później był grą detektywistyczną, a teraz jest symulacją. Stack i dobre praktyki z migracji na Next.js zostały. Aplikacja mobilna i skrypty Supabase są na gałęzi `main`.
+Projekt zaczynał jako zespołowa aplikacja do planowania wycieczek (web w HTML/JS + aplikacja mobilna we Flutterze). Później był grą detektywistyczną, a teraz jest symulacją. Stack i dobre praktyki z migracji na Next.js zostały.
 
 ### Trzy „mózgi” za jednym interfejsem
 
@@ -119,7 +117,7 @@ web/src/
 - One tick is 10 minutes of town time, with pause and 1x/2x/4x speed.
 - **Click a resident** to see their thoughts, needs and memory and open their **terminal**. Type e.g. "go grab some food"; they answer in character and do it in town.
 
-The project started as the team app **NaSpontanie**, a trip planner (plain HTML/JS web app + Flutter mobile app), then became a detective game and is now a life sim. The stack and practices from the Next.js migration remain. The mobile app and Supabase scripts are on `main`.
+The project started as a team trip-planner app (plain HTML/JS web app + Flutter mobile app), then became a detective game and is now a life sim. The stack and practices from the Next.js migration remain.
 
 ### Three brains behind one interface (`src/sim/brain.ts`)
 
