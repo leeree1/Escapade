@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { addPlayer, DEFAULT_PROFILE } from "./character";
 import { stepGame } from "./game";
 import {
   addMinds,
@@ -113,8 +112,8 @@ describe("plan dnia", () => {
     expect(labels).toContain("Breakfast in the Canteen");
     expect(labels).toContain("Check the air fans");
     expect(labels.at(-1)).toBe("Sleep");
-    // Najsilniejsza relacja Krala to uczennica Rivera (35).
-    expect(plan.find((s) => s.with)).toMatchObject({ with: "rivera", label: "Spend time with Rivera", goal: "chat" });
+    // Najsilniejsza relacja Krala to kucharka Tanaka (20).
+    expect(plan.find((s) => s.with)).toMatchObject({ with: "tanaka", label: "Spend time with Tanaka", goal: "chat" });
     // Kroki są po kolei w czasie.
     expect(plan.map((s) => s.at)).toEqual([...plan.map((s) => s.at)].sort((a, b) => a - b));
   });
@@ -183,41 +182,27 @@ describe("plotki: rozmowy trafiają do pamięci obu stron", () => {
     expect(mindOf(after, "kral").memories.at(-1)!.text).toMatch(/^Argued with Okafor/);
   });
 
-  it("mieszkańcy pamiętają gracza i plotkują o nowej osobie", () => {
-    let world = addMinds(addPlayer(evening({ tanaka: "canteen" }), { ...DEFAULT_PROFILE, name: "Sasza" }));
-    world = {
-      ...world,
-      agents: world.agents.map((a): Agent => {
-        if (a.id === "player") return { ...a, room: "canteen", action: "chatting", speech: "Hi!", talk: { with: "tanaka", tone: "warm" } };
-        if (a.id === "tanaka") return { ...a, action: "chatting", speech: "Welcome!", talk: { with: "player", tone: "warm" } };
-        return a;
-      }),
-    };
-    const mind = mindOf(stepMinds(world, world), "tanaka");
-    expect(mind.memories.some((m) => m.text.startsWith("Talked with Sasza"))).toBe(true);
-    expect(knows(mind, "player:new")).toBe(true);
-  });
 });
 
 describe("refleksja", () => {
   it("częste wspomnienia o przyjacielu dają wniosek o przyjaźni, z dowodami (evidence)", () => {
     const base = evening({ kral: "canteen" });
-    const world = { ...base, bonds: adjustBond(base.bonds, "kral", "rivera", 20) };
+    const world = { ...base, bonds: adjustBond(base.bonds, "kral", "tanaka", 20) };
     let mind = createMind();
-    for (let i = 0; i < 4; i++) mind = remember(mind, i, { kind: "conversation", text: `Talked with Rivera about pipes ${i}.`, importance: 4, about: ["rivera"] });
+    for (let i = 0; i < 4; i++) mind = remember(mind, i, { kind: "conversation", text: `Talked with Tanaka about pipes ${i}.`, importance: 4, about: ["tanaka"] });
     const [insight] = reflectByRules(world, getAgent(world, "kral"), mind);
-    expect(insight).toMatchObject({ kind: "reflection", text: "I really enjoy Rivera's company. We are becoming close.", about: ["rivera"] });
+    expect(insight).toMatchObject({ kind: "reflection", text: "I really enjoy Tanaka's company. We are becoming close.", about: ["tanaka"] });
     expect(insight.evidence).toHaveLength(4);
   });
 
   it("po przekroczeniu progu stepMinds dopisuje refleksję i zeruje licznik", () => {
     let world = evening({ kral: "canteen" });
     let mind = mindOf(world, "kral");
-    for (let i = 0; i < 6; i++) mind = remember(mind, 70, { kind: "conversation", text: `Talked with Rivera ${i}.`, importance: 6, about: ["rivera"] });
+    for (let i = 0; i < 6; i++) mind = remember(mind, 70, { kind: "conversation", text: `Talked with Tanaka ${i}.`, importance: 6, about: ["tanaka"] });
     world = { ...world, minds: { ...world.minds, kral: mind } };
     const after = mindOf(stepMinds(world, world), "kral");
     expect(after.sinceReflection).toBe(0);
-    expect(after.memories.some((m) => m.kind === "reflection" && m.text.includes("Rivera"))).toBe(true);
+    expect(after.memories.some((m) => m.kind === "reflection" && m.text.includes("Tanaka"))).toBe(true);
   });
 });
 

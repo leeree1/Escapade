@@ -20,14 +20,6 @@ export const INITIAL_BONDS: Bonds = {
   "mendez|sato": 30, // lekarka i botanik razem tęsknią za Ziemią
   "brooks|haddad": 30, // pilotka i muzyk: stali bywalcy klubu
   "kral|tanaka": 20, // inżynier uwielbia makaron kucharki
-  "kral|rivera": 35, // mistrz i uczennica w Life Support
-  "novak|sato": 25, // lekarka i pielęgniarka
-  "brooks|petrov": -30, // pilotka parkuje krzywo, a magazynier to liczy
-  "chen|tanaka": 25, // dwie kucharki, jedna kuchnia
-  "haddad|reyes": 20, // klub nocą
-  "adeyemi|okafor": 20, // kapitan ufa nawigatorowi
-  "lindqvist|mendez": -10, // wieczny spór o nawóz
-  "moreau|sato": 15, // stary ogrodnik przynosi lekarce kwiaty
 };
 
 /** Klucz pary niezależny od kolejności: bondKey("okafor", "kral") === bondKey("kral", "okafor"). */

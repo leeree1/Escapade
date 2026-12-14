@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { applyAiDialogue, applyAiPlan, applyAiReflections, dayOf, isCrew, retrieve, scoreMemories, situationQuery } from "./mind";
+import { applyAiDialogue, applyAiPlan, applyAiReflections, dayOf, retrieve, scoreMemories, situationQuery } from "./mind";
 import { AGENT_IDS, getRoom, ROOM_IDS, stationClock } from "./station";
-import type { CrewId, World } from "./types";
+import type { World } from "./types";
 
 // Opcjonalny "mózg" Claude dla umysłów (przez lokalne Claude Code CLI, /api/agent-mind).
 // Reguły działają zawsze; Claude tylko CZASEM coś ulepsza, i to w trzech rzadkich momentach:
@@ -65,7 +65,7 @@ export function clockToPlanMinute(clock: string): number {
 export function nextMindJob(world: World, done: ReadonlySet<string>): MindJob | null {
   if (!world.minds) return null;
   const day = dayOf(world.tick);
-  const crew = world.agents.filter((a): a is typeof a & { id: CrewId } => isCrew(a.id));
+  const crew = world.agents;
 
   for (const a of crew) {
     const b = a.talk ? crew.find((x) => x.id === a.talk!.with) : undefined;

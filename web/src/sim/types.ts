@@ -10,17 +10,9 @@ export type CrewId =
   | "mendez"
   | "brooks"
   | "tanaka"
-  | "haddad"
-  | "rivera"
-  | "novak"
-  | "adeyemi"
-  | "lindqvist"
-  | "petrov"
-  | "chen"
-  | "reyes"
-  | "moreau";
-/** Każdy mieszkaniec: załoga (16 osób) + postać gracza ("player"), która jest 17. mieszkanką. */
-export type AgentId = CrewId | "player";
+  | "haddad";
+/** Id mieszkańca. W miasteczku jest tylko ośmioro stałych mieszkańców. */
+export type AgentId = CrewId;
 export type RoomId = "tower" | "greenhouse" | "habitat" | "hangar" | "plaza" | "canteen" | "lifesupport" | "lounge" | "clinic";
 
 /** Co agent chce teraz robić. */
@@ -101,63 +93,6 @@ export interface Agent {
   speech: string | null;
   /** Z kim i w jakim tonie rozmawiał w tym ticku (do kolorowej ikonki w dymku) albo null. */
   talk: Talk | null;
-  /** Cechy charakteru (ma je postać gracza; wpływają na plan dnia i potrzeby). */
-  traits?: Trait[];
-}
-
-// ---------- Postać gracza (tryb "jak w Simsach") ----------
-
-/** Cechy charakteru do wyboru w kreatorze (max 3). */
-export type Trait = "sociable" | "loner" | "workaholic" | "night_owl" | "early_bird" | "creative" | "neat" | "hothead" | "cheerful";
-export type Pronouns = "she" | "he" | "they";
-/** Zawód na stacji: każdy ma swoje miejsce pracy. */
-export type JobId = "engineer" | "medic" | "botanist" | "cook" | "pilot" | "musician" | "navigator";
-/** Interakcje gracza z mieszkańcami. */
-export type SocialAct = "talk" | "joke" | "compliment" | "argue";
-/** Rzeczy do kupienia za kredyty. */
-export type ItemId = "plant" | "espresso" | "shower" | "bunk" | "arcade";
-/** Małe cele ("życzenia") w panelu gracza. */
-export type WishId = "first_meal" | "first_shift" | "meet_three" | "make_friend" | "level_two" | "buy_item" | "feel_great" | "level_three";
-
-/**
- * Zadanie w kolejce gracza. `progress` = ile ticków zadanie już trwa NA MIEJSCU,
- * `age` = ile ticków minęło od początku (łącznie z dojściem), żeby móc zrezygnować, gdy coś trwa za długo.
- */
-export type Task =
-  | { kind: "go"; room: RoomId; progress: number; age: number }
-  | { kind: "eat" | "sleep" | "work" | "relax" | "shower"; progress: number; age: number }
-  | { kind: "social"; act: SocialAct; with: CrewId; progress: number; age: number };
-
-export type TaskKind = Task["kind"];
-
-/** Potrzeby, których nie ma reszta załogi (głód i zmęczenie są w Agent). 0-100, dużo = dobrze. */
-export interface PlayerNeeds {
-  social: number;
-  fun: number;
-  hygiene: number;
-}
-
-export interface PlayerStats {
-  meals: number;
-  workTicks: number;
-  /** Z kim gracz już rozmawiał (do życzenia "poznaj 3 osoby"). */
-  met: CrewId[];
-}
-
-/** Dane gracza, których nie ma zwykły mieszkaniec. Imię i wygląd są w jej Agent (id "player"). */
-export interface Player {
-  pronouns: Pronouns;
-  job: JobId;
-  traits: Trait[];
-  needs: PlayerNeeds;
-  queue: Task[];
-  /** Poziom kariery 1-5 i punkty doświadczenia z pracy. */
-  level: number;
-  xp: number;
-  credits: number;
-  owned: ItemId[];
-  wishesDone: WishId[];
-  stats: PlayerStats;
 }
 
 /** Ton rozmowy: ciepła (przyjaciele), zwykła albo kłótnia. */
@@ -274,8 +209,6 @@ export interface World {
   /** Do którego ticka nie losujemy nowego zdarzenia (przerwa po poprzednim). */
   calmUntil: number;
   bonds: Bonds;
-  /** Postać gracza albo null (tryb samej obserwacji, np. w testach i Storybooku). */
-  player: Player | null;
   /**
    * Umysły mieszkańców (pamięć, refleksje, plan dnia). Opcjonalne: bez nich symulacja działa dokładnie jak wcześniej
    * (stare testy, Storybook), a gra dokłada je przez addMinds (sim/mind.ts).

@@ -17,7 +17,7 @@ function post(body: unknown, headers: Record<string, string> = {}) {
   });
 }
 
-const reflect = { kind: "reflect", agentId: "rivera", memories: ["Talked with Kral about pipes."] };
+const reflect = { kind: "reflect", agentId: "kral", memories: ["Talked with Tanaka about soup."] };
 
 describe("/api/agent-mind", () => {
   it("oddaje sprawdzony wynik z Claude", async () => {

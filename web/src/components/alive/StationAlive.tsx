@@ -4,24 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { getTerminalStatus, sendToAgent, type TerminalStatus } from "@/lib/agentTerminalApi";
 import { cn } from "@/lib/cn";
 import { type Brain, BrainUnavailableError, detectBrain, THINK_EVERY_TICKS } from "@/sim/brain";
-import { buyItem } from "@/sim/career";
-import { PLAYER_ID } from "@/sim/character";
 import { stepGame } from "@/sim/game";
-import { cancelTask, queueTask, type TaskInput } from "@/sim/player";
 import { EVENT_TITLE, isActive } from "@/sim/events";
-import { getBond } from "@/sim/relations";
 import { createRng } from "@/sim/random";
 import { createWorld, stationClock } from "@/sim/station";
 import { addMinds } from "@/sim/mind";
 import { applyMindResult, nextMindJob } from "@/sim/mindJobs";
 import { askMind } from "@/lib/mindApi";
-import type { AgentId, CrewId, Decision, ItemId, RoomId, SocialAct, World } from "@/sim/types";
+import type { AgentId, CrewId, Decision, World } from "@/sim/types";
 import { AgentTerminal, type TerminalLine } from "./AgentTerminal";
-import { InteractBar } from "./InteractBar";
 import { EVENT_ICON, GOAL_LABEL } from "./labels";
 import { PixelIcon } from "./PixelIcon";
 import { MindPanel } from "./MindPanel";
-import { PlayerPanel } from "./PlayerPanel";
 import { ResidentList } from "./ResidentList";
 import { StationLog } from "./StationLog";
 import { TownView } from "./TownView";
@@ -57,7 +51,7 @@ interface StationAliveProps {
   seed?: number;
   /** Wołane po każdej zmianie świata (gra zapisuje wtedy stan w localStorage). */
   onWorldChange?: (world: World) => void;
-  /** Przycisk "New game" w nagłówku (tylko w grze z postacią gracza). */
+  /** Przycisk "New game" w nagłówku. */
   onNewGame?: () => void;
 }
 
@@ -158,9 +152,7 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
   // 3. Co kilka ticków jeden agent (po kolei) pyta mózg AI. Wynik zadziała w następnym ticku.
   useEffect(() => {
     if (!brain || brain.mode !== "ai" || world.tick === 0 || world.tick % THINK_EVERY_TICKS !== 0 || thinking.current) return;
-    // Pyta tylko załogę: postać gracza prowadzi gracz (kolejka) albo jej własne reguły.
-    const crew = world.agents.filter((a): a is typeof a & { id: CrewId } => a.id !== PLAYER_ID);
-    const agentId = crew[nextThinker.current % crew.length].id;
+    const agentId = world.agents[nextThinker.current % world.agents.length].id;
     nextThinker.current += 1;
     thinking.current = true;
     brain
@@ -209,28 +201,9 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
   }
 
   function selectAgent(id: AgentId) {
-    // Klik we własną postać niczego nie otwiera: jej panel jest zawsze widoczny.
-    if (id === PLAYER_ID) {
-      setSelectedId(null);
-      return;
-    }
     setSelectedId(id);
-    // W grze z postacią gracza najpierw interakcje, a terminal (rozmowa przez Claude) na życzenie.
     // Najpierw umysł mieszkańca, a terminal (rozmowa przez Claude) na życzenie.
     setTerminalOpen(false);
-  }
-
-  // Polecenia gracza to czyste reducery z sim/: tu tylko podmieniamy stan.
-  const queue = (task: TaskInput) => setWorld((current) => queueTask(current, task));
-  const cancel = (index: number) => setWorld((current) => cancelTask(current, index));
-  const goTo = (room: RoomId) => queue({ kind: "go", room });
-  const interact = (act: SocialAct, with_: CrewId) => queue({ kind: "social", act, with: with_ });
-  function buy(item: ItemId) {
-    setWorld((current) => {
-      if (!current.player) return current;
-      const result = buyItem(current.player, item);
-      return result.ok ? { ...current, player: result.player } : current;
-    });
   }
 
   // Wiadomość z terminala: Claude odpowiada w roli agenta, a jego decyzja zadziała w następnym ticku.
@@ -253,8 +226,7 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
     }
   }
 
-  const selected = world.agents.find((a): a is typeof a & { id: CrewId } => a.id === selectedId && a.id !== PLAYER_ID) ?? null;
-  const hasPlayer = world.player !== null;
+  const selected = world.agents.find((a): a is typeof a & { id: CrewId } => a.id === selectedId) ?? null;
   const event = isActive(world.event, world.tick) ? world.event : null;
   const aiMode = brain?.mode === "ai";
 
@@ -383,11 +355,10 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
               onSelect={selectAgent}
               running={running}
               tickMs={BASE_TICK_MS / speed}
-              onRoomClick={hasPlayer ? goTo : undefined}
             />
             {!selected && (
               <p className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-hud border border-line bg-void/90 px-3 py-1.5 font-mono text-xs text-dim">
-                {hasPlayer ? "Click a room to walk there. Click a resident to read their mind." : "Click a resident to read their mind."}
+                Click a resident to read their mind.
               </p>
             )}
           </div>
@@ -401,14 +372,6 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
                     onClose={() => setSelectedId(null)}
                     actions={
                       <div className="flex flex-col gap-2">
-                        {hasPlayer && (
-                          <InteractBar
-                            target={selected}
-                            bond={getBond(world.bonds, PLAYER_ID, selected.id)}
-                            onAct={(act) => interact(act, selected.id)}
-                            disabled={(world.player?.queue.length ?? 0) >= 5}
-                          />
-                        )}
                         {!terminalOpen && (
                           <button
                             type="button"
@@ -438,14 +401,9 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
           </aside>
         </div>
 
-        {/* Pod mapą: na żywo, co się dzieje w miasteczku, i (w grze z postacią) panel gracza. */}
-        <div className={cn("grid gap-4 border-t border-line", hasPlayer && "lg:grid-cols-[minmax(0,1fr)_380px]")}>
+        {/* Pod mapą: na żywo, co się dzieje w miasteczku. */}
+        <div className="grid gap-4 border-t border-line">
           <StationLog entries={world.log} limit={12} />
-          {hasPlayer && (
-            <div className="p-3 lg:border-l lg:border-line">
-              <PlayerPanel world={world} onQueue={queue} onCancel={cancel} onBuy={buy} />
-            </div>
-          )}
         </div>
         {notice && (
           <p role="status" className="flex items-center gap-2 border-t border-line bg-warn/10 px-4 py-2 font-mono text-xs text-warn">

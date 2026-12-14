@@ -275,80 +275,9 @@ html {
   }
 }
 
-/* Ludziki pixel-art (TownMap): pętla animacji ustawia data-walking i --facing, a CSS dobiera wygląd. */
-.walker .facing {
-  transform: scaleX(var(--facing, 1));
-}
-
-/* W marszu lekko podskakują (2 klatki, bez wygładzania, jak w starych grach). */
-.sprite.walking,
-.walker[data-walking="true"] .sprite {
-  animation: hop 0.32s steps(2) infinite;
-}
-
-.walker .bed-only {
-  display: none;
-}
-
-.walker[data-sleeping="true"][data-walking="false"] .bed-only {
-  display: block;
-}
-
-.walker[data-sleeping="true"][data-walking="false"] .awake-only {
-  display: none;
-}
-
-@keyframes hop {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-2px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .walker .sprite {
-    animation: none !important;
-  }
-}
-
-/* Zdarzenia losowe (TownMap, EventLayer). Zgaszenie świateł i ramka imprezy po prostu się pojawiają (bez ruchu). */
-.animate-fade {
-  animation: fade 400ms ease-out both;
-}
-
-/* Meteor leci po skosie przez mapę. steps(10): ruch skokami po "pikselach", jak w starych grach. */
-.meteor {
-  animation: meteor-fall 1.8s steps(10) infinite both;
-}
-
-@keyframes meteor-fall {
-  from {
-    transform: translate(-40px, -30px);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  to {
-    transform: translate(120px, 260px);
-    opacity: 0;
-  }
-}
-
-/* "Ogranicz ruch": meteory stoją nieruchomo u góry mapy. Informacja (burza!) zostaje, ruch znika. */
-@media (prefers-reduced-motion: reduce) {
-  .meteor {
-    animation: none !important;
-    transform: translateY(12px);
-    opacity: 1;
-  }
-}
-
 /* ---------- Widok 3D (three/StationScene) ---------- */
 
-/* Scena ma te same proporcje co mapa 2D (1024 x 640), ale nie mniej niż 420 px wysokości. */
+/* Scena ma proporcje planu (1024 x 640), ale nie mniej niż 420 px wysokości. */
 .r3d-stage {
   aspect-ratio: 1024 / 640;
   min-height: 420px;

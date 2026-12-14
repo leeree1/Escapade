@@ -2,8 +2,6 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rulesOnlyBrain } from "@/sim/brain";
-import { addPlayer, DEFAULT_PROFILE } from "@/sim/character";
-import { createWorld } from "@/sim/station";
 import { BASE_TICK_MS, StationAlive, type TerminalServices } from "./StationAlive";
 
 function terminal(overrides: Partial<TerminalServices> = {}): TerminalServices {
@@ -27,6 +25,7 @@ describe("StationAlive", () => {
     render(<StationAlive brain={rulesOnlyBrain} terminal={terminal()} />);
     expect(screen.getByLabelText("Station time")).toHaveTextContent("06:00");
     expect(screen.getByText("Brain: rules (free)")).toBeInTheDocument();
+    expect(screen.getByText("Residents · 8")).toBeInTheDocument();
 
     await act(() => vi.advanceTimersByTimeAsync(BASE_TICK_MS));
     expect(screen.getByLabelText("Station time")).toHaveTextContent("06:10");
@@ -41,7 +40,7 @@ describe("StationAlive", () => {
     const services = terminal();
     render(<StationAlive brain={rulesOnlyBrain} terminal={services} />);
 
-    await user.click(screen.getByRole("button", { name: /^Tomas Kral,/ }));
+    await user.click(screen.getByRole("button", { name: /Tomas Kral/ }));
     expect(screen.getByRole("region", { name: "Mind of Tomas Kral" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Talk through the terminal" }));
     const term = screen.getByRole("region", { name: "Terminal: Tomas Kral" });
@@ -52,7 +51,6 @@ describe("StationAlive", () => {
     expect(within(term).getByText(/new goal: Eat/)).toBeInTheDocument();
 
     await act(() => vi.advanceTimersByTimeAsync(BASE_TICK_MS));
-    expect(screen.getByText("Food!")).toBeInTheDocument();
     // Myśl z decyzji AI widać w panelu umysłu.
     expect(within(screen.getByRole("region", { name: "Mind of Tomas Kral" })).getByText(/Right away, commander./)).toBeInTheDocument();
   });
@@ -62,7 +60,7 @@ describe("StationAlive", () => {
     const services = terminal({ getStatus: vi.fn().mockResolvedValue({ available: false, message: "The agent terminal works only on localhost." }) });
     render(<StationAlive brain={rulesOnlyBrain} terminal={services} />);
 
-    await user.click(screen.getByRole("button", { name: /^IRIS,/ }));
+    await user.click(screen.getByRole("button", { name: /IRIS/ }));
     await user.click(screen.getByRole("button", { name: "Talk through the terminal" }));
     const term = screen.getByRole("region", { name: "Terminal: IRIS" });
     await user.type(within(term).getByRole("textbox"), "hello{Enter}");
@@ -76,22 +74,6 @@ describe("StationAlive", () => {
     render(<StationAlive brain={rulesOnlyBrain} terminal={services} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText("Check Claude CLI")).toHaveAttribute("title", reason);
-  });
-
-  it("gra z postacią: klik w pokój i interakcja z mieszkańcem trafiają do kolejki, a czas leci", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const world = addPlayer(createWorld(), { ...DEFAULT_PROFILE, name: "Sasza" });
-    render(<StationAlive brain={rulesOnlyBrain} terminal={terminal()} initialWorld={world} />);
-
-    await user.click(screen.getByRole("button", { name: "Send Sasza to Star Park" }));
-    await user.click(screen.getByRole("button", { name: /^Yuki Tanaka,/ }));
-    await user.click(within(screen.getByRole("group", { name: "Interact with Yuki Tanaka" })).getByRole("button", { name: "Joke" }));
-    const queue = within(screen.getByRole("list", { name: "Task queue" })).getAllByRole("listitem");
-    expect(queue[0]).toHaveTextContent("Go to · Star Park");
-    expect(queue[1]).toHaveTextContent("Joke · Tanaka");
-
-    await act(() => vi.advanceTimersByTimeAsync(BASE_TICK_MS));
-    expect(screen.getByLabelText("Station time")).toHaveTextContent("06:10");
   });
 
   it("spacja pauzuje grę", async () => {

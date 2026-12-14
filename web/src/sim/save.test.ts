@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { addPlayer, DEFAULT_PROFILE } from "./character";
 import { stepGame } from "./game";
 import { createRng } from "./random";
 import { clearGame, loadGame, parseSave, resumeSeed, SAVE_KEY, saveGame, serializeSave } from "./save";
@@ -19,7 +18,7 @@ function memoryStorage() {
 
 function playedWorld() {
   const rng = createRng(4);
-  let world = addPlayer(createWorld(), { ...DEFAULT_PROFILE, name: "Sasza" });
+  let world = createWorld();
   for (let i = 0; i < 40; i++) world = stepGame(world, {}, rng);
   return world;
 }
@@ -41,13 +40,11 @@ describe("zapis gry (save)", () => {
     const bad = structuredClone(good);
     bad.world.agents[0].mood = 250;
     expect(parseSave(JSON.stringify(bad))).toBeNull();
-    const noPlayer = { ...good, world: { ...good.world, player: null } };
-    expect(parseSave(JSON.stringify(noPlayer))).toBeNull();
   });
 
   it("zapis z umysłami (pamięć, plan, refleksje) przechodzi walidację i wraca bez zmian", () => {
     const rng = createRng(6);
-    let world = addMinds(addPlayer(createWorld(), { ...DEFAULT_PROFILE, name: "Sasza" }));
+    let world = addMinds(createWorld());
     for (let i = 0; i < 160; i++) world = stepGame(world, {}, rng);
     const loaded = parseSave(serializeSave(world, 6));
     expect(loaded?.world.minds?.kral?.memories.length).toBeGreaterThan(0);

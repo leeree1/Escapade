@@ -12,7 +12,7 @@ interface ResidentListProps {
 
 /** Lista mieszkańców obok mapy: kto co robi i co ma teraz w planie. Klik otwiera jego umysł. */
 export function ResidentList({ world, onSelect }: ResidentListProps) {
-  const crew = world.agents.filter((a) => a.id !== "player");
+  const crew = world.agents;
   return (
     <section aria-labelledby="residents" className="flex flex-col">
       <header className="flex items-baseline justify-between border-b border-line px-4 py-3">
@@ -23,7 +23,7 @@ export function ResidentList({ world, onSelect }: ResidentListProps) {
       </header>
       <ul className="flex flex-col">
         {crew.map((agent) => {
-          const mind = agent.id !== "player" ? world.minds?.[agent.id] : undefined;
+          const mind = world.minds?.[agent.id];
           const step = mind ? currentStep(mind, world.tick) : null;
           return (
             <li key={agent.id}>

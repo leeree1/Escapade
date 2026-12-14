@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
-import { addPlayer, DEFAULT_PROFILE } from "@/sim/character";
 import { stepGame } from "@/sim/game";
 import { createRng } from "@/sim/random";
 import { createWorld } from "@/sim/station";
@@ -8,10 +7,9 @@ import type { World } from "@/sim/types";
 import StationScene from "./StationScene";
 
 /** Stacja po kilkudziesięciu tickach (stałe ziarno = zawsze ten sam układ ludzi). */
-function worldAfter(ticks: number, player = false): World {
+function worldAfter(ticks: number): World {
   const rng = createRng(442);
   let world = createWorld();
-  if (player) world = addPlayer(world, { ...DEFAULT_PROFILE, name: "Sasza" });
   for (let i = 0; i < ticks; i++) world = stepGame(world, {}, rng);
   return world;
 }
@@ -36,17 +34,17 @@ type Story = StoryObj<typeof meta>;
 /** Noc: wszyscy leżą w łóżkach w Habitat. */
 export const Night: Story = {};
 
-/** Dzień z postacią gracza: praca, posiłki, rozmowy w dymkach. */
+/** Dzień: praca, posiłki, rozmowy w dymkach. */
 export const Daytime: Story = {
-  args: { world: worldAfter(60, true), onRoomClick: fn() },
+  args: { world: worldAfter(60) },
 };
 
 /** Wybrany mieszkaniec z kamerą, która za nim jedzie. */
 export const FollowSelected: Story = {
-  args: { world: worldAfter(60, true), selectedId: "okafor", follow: true },
+  args: { world: worldAfter(60), selectedId: "okafor", follow: true },
 };
 
 /** "Ogranicz ruch": pozy bez machania kończynami, bez dryfu gwiazd. */
 export const ReducedMotion: Story = {
-  args: { world: worldAfter(60, true), reduced: true },
+  args: { world: worldAfter(60), reduced: true },
 };

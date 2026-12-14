@@ -10,7 +10,7 @@ describe("brain", () => {
   it("toThinkRequest wysyła tylko stan załogi i pamięć jednego agenta", () => {
     const request = toThinkRequest(createWorld(), "kral");
     expect(request).toMatchObject({ agentId: "kral", clock: "06:00", memory: [] });
-    expect(request.crew).toHaveLength(16);
+    expect(request.crew).toHaveLength(8);
     expect(Object.keys(request.crew[0]).sort()).toEqual(["action", "fatigue", "hunger", "id", "mood", "room"]);
   });
 

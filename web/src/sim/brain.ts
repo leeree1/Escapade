@@ -47,8 +47,8 @@ export function toThinkRequest(world: World, agentId: CrewId) {
   return {
     agentId,
     clock: stationClock(world.tick),
-    // Postać gracza nie trafia do promptu: serwer zna tylko stałą załogę (i tak ją waliduje).
-    crew: world.agents.flatMap(({ id, room, action, mood, fatigue, hunger }) => (id === "player" ? [] : [{
+    // Serwer zna tylko stałą załogę (i tak ją waliduje).
+    crew: world.agents.map(({ id, room, action, mood, fatigue, hunger }) => ({
       id,
       room,
       action,
@@ -56,7 +56,7 @@ export function toThinkRequest(world: World, agentId: CrewId) {
       mood: Math.round(mood),
       fatigue: Math.round(fatigue),
       hunger: Math.round(hunger),
-    }])),
+    })),
     memory: memoryFor(world, agentId).map((note) => note.slice(0, 160)),
   };
 }

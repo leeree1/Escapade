@@ -22,7 +22,7 @@ import {
 
 // Jeden mieszkaniec w 3D: prosty "manekin" z brył (kapsuły i kule) w jednolitych kolorach, jak na filmie
 // z eksperymentu Emergence AI. Stawy (ramię, łokieć, biodro, kolano) to grupy three.js, które obracamy co klatkę.
-// Pozycję liczy ten sam Walker co na mapie 2D (walk.ts), a tutaj tylko zamieniamy piksele na metry.
+// Pozycję liczy Walker (walk.ts), a tutaj tylko zamieniamy piksele na metry.
 
 /** Wspólne bryły dla wszystkich ludzików: geometria jest w pamięci karty graficznej tylko raz. */
 const GEO = {
@@ -45,7 +45,6 @@ const tmp = new THREE.Vector3();
 
 const SHADOW_MAT = new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.28, depthWrite: false });
 const SELECT_MAT = new THREE.MeshBasicMaterial({ color: "#f0b44c", side: THREE.DoubleSide });
-const PLAYER_MAT = new THREE.MeshBasicMaterial({ color: "#f0b44c", transparent: true, opacity: 0.45, side: THREE.DoubleSide });
 
 /** Materiały jednego ludzika z jego kolorów (Look). IRIS jest hologramem: półprzezroczysta i świecąca. */
 function useLookMaterials(agent: Agent) {
@@ -68,7 +67,7 @@ interface ResidentProps {
   agent: Agent;
   label: Label;
   selected: boolean;
-  /** Stan chodzenia (wspólny z mapą 2D) i pozycje innych, żeby rozmówcy patrzyli na siebie. */
+  /** Stan chodzenia i pozycje innych, żeby rozmówcy patrzyli na siebie. */
   walkers: Map<AgentId, Walker>;
   running: boolean;
   tickMs: number;
@@ -107,7 +106,7 @@ export function Resident({ agent, label, selected, walkers, running, tickMs, red
     const dt = Math.min(delta, 0.1);
     const s = anim.current;
 
-    // 1. Ruch po trasie: dokładnie ta sama funkcja co w 2D.
+    // 1. Ruch po trasie.
     if (on) stepWalker(walker, dt, ms, still);
     const moving = walker.route.length > 0;
     const p = toWorld(walker.pos);
@@ -172,8 +171,6 @@ export function Resident({ agent, label, selected, walkers, running, tickMs, red
       {/* Cień "plama" zamiast prawdziwych cieni: prawie darmowy, a postać nie wisi w powietrzu. */}
       <mesh geometry={GEO.shadow} material={SHADOW_MAT} rotation-x={-Math.PI / 2} position-y={0.012} />
       {selected && <mesh geometry={GEO.ring} material={SELECT_MAT} rotation-x={-Math.PI / 2} position-y={0.02} />}
-      {!selected && label.isPlayer && <mesh geometry={GEO.ring} material={PLAYER_MAT} rotation-x={-Math.PI / 2} position-y={0.02} scale={0.8} />}
-
       <group ref={body} onClick={select} onPointerOver={hover(true)} onPointerOut={hover(false)}>
         {/* Tułów, miednica, pasek w kolorze akcentu */}
         <mesh geometry={GEO.torso} material={mats.suit} position-y={1.27} />
@@ -228,8 +225,8 @@ function ResidentLabel({ ref, label, selected, tone, onSelect }: { ref: Ref<HTML
       </span>
       <button type="button" className="r3d-name" onClick={onSelect} aria-pressed={selected} aria-label={`${label.name}, ${label.tag}, feeling ${label.mood}`}>
         {label.name}
-        {/* Rola tylko u wybranej osoby i u gracza: przy 17 etykietach pełne podpisy zasłaniałyby scenę. */}
-        {(selected || label.isPlayer) && <span className="r3d-tag">{label.tag}</span>}
+        {/* Rola tylko u wybranej osoby: pełne podpisy przy wszystkich zasłaniałyby scenę. */}
+        {selected && <span className="r3d-tag">{label.tag}</span>}
       </button>
     </div>
   );

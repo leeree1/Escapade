@@ -8,9 +8,9 @@
 
 ### O grze
 
-**Station Alive** to mała przeglądarkowa symulacja życia w stylu The Sims (cała gra jest po angielsku). Na stacji kosmicznej stoi miasteczko **Kepler Town** w kosmicznym stylu pixel-art: widok z góry na moduły stacji bez dachów, neonowy korytarz i otwarty kosmos dookoła (gwiazdy, planeta, satelita). Jest tu dziewięć miejsc (sypialnia, stołówka, klinika, sterownia, szklarnia, hangar, park, klub Nebula, podtrzymywanie życia) i ośmioro mieszkańców.
+**Station Alive** to mała przeglądarkowa symulacja życia w stylu The Sims (cała gra jest po angielsku). Akcja dzieje się w miasteczku **Kepler Town** na stacji kosmicznej, pokazanym w widoku 3D (three.js): moduły stacji, korytarz i otwarty kosmos dookoła (gwiazdy, planeta, satelita). Jest tu dziewięć miejsc (sypialnia, stołówka, klinika, sterownia, szklarnia, hangar, park, klub Nebula, podtrzymywanie życia) i ośmioro mieszkańców. Nie ma kreatora postaci ani dodatkowej postaci gracza — gra od razu zaczyna się od obserwowania załogi.
 
-- Każdy mieszkaniec to **pikselowy ludzik** (sprite w SVG) z własnym wyglądem, pracą i charakterem. Ma miejsce pobytu, **nastrój, zmęczenie, głód, cel i krótką pamięć** (5 ostatnich zdarzeń).
+- Każdy mieszkaniec to **postać 3D** (z pikselowym portretem w panelach) z własnym wyglądem, pracą i charakterem. Ma miejsce pobytu, **nastrój, zmęczenie, głód, cel i krótką pamięć** (5 ostatnich zdarzeń).
 - Mieszkańcy sami chodzą ulicami, pracują, jedzą w stołówce, śpią w kapsułach, spotykają się i rozmawiają. Nad głową każdego jest dymek z inicjałami i ikonką tego, co robi (🔧 🍜 💤 💬), a gdy ktoś mówi, w dymku pojawiają się jego słowa. Ważne zdarzenia trafiają do **dziennika stacji**.
 - Jeden tick to 10 minut czasu w miasteczku. Grę można zatrzymać i przyspieszyć (1x/2x/4x).
 - **Kliknięcie ludzika** pokazuje jego myśli, potrzeby i pamięć oraz otwiera jego **terminal**. Możesz napisać do mieszkańca, np. „go grab some food”, a on odpowie w swojej roli i zrobi to w miasteczku.
@@ -63,6 +63,7 @@ Nie wystawiaj `npm run dev` do sieci (np. `--hostname 0.0.0.0`).
 | --- | --- |
 | Framework | Next.js 16 (App Router), React 19 |
 | Język | TypeScript (tryb `strict`) |
+| Grafika 3D | three.js, `@react-three/fiber`, `@react-three/drei` |
 | Backend | Next.js Route Handlers (Node.js), Claude Code CLI, opcjonalnie Google Gemini API |
 | Walidacja | zod (wejście z przeglądarki, odpowiedzi AI, odpowiedzi API po stronie klienta) |
 | Style | Tailwind CSS 4, ikony `lucide-react`, fonty `next/font` |
@@ -92,7 +93,7 @@ web/src/
 │   ├── agentBrain.ts                klient Gemini (timeout, walidacja zod)
 │   └── rateLimit.ts, validation.ts  limiter zapytań, format błędów zod
 ├── lib/                             wywołania API terminala, `cn`
-└── components/alive/                mapa pixel-art (TownArt, TownMap, Person), panel mieszkańca, terminal, dziennik
+└── components/alive/                scena 3D (three/), portrety (Person), panel mieszkańca, terminal, dziennik
 ```
 
 ### Decyzje projektowe
@@ -101,8 +102,8 @@ web/src/
 - **Losowość z ziarnem** (`createRng`): ten sam seed daje ten sam przebieg, więc testy są powtarzalne.
 - **AI tylko doradza.** Decyzja z Claude/Gemini to „cel na kilka ticków”. Reguły dalej pilnują potrzeb (bardzo zmęczony i tak pójdzie spać), a `normalizeDecision` poprawia nielogiczne cele (IRIS nie je i nie śpi).
 - **Nie ufamy AI.** Każda odpowiedź modelu przechodzi przez schemat zod. Zła odpowiedź oznacza powrót do reguł, a nie błąd gry.
-- **Pixel-art bez obrazków.** Ludziki, meble i podłogi to prostokąty SVG na siatce kafelków 16 px z `shape-rendering="crispEdges"`, bez plików graficznych i silnika gry. Wygląd ludzika to dane (kolory + znak rozpoznawczy), więc nowy mieszkaniec to kilka linijek w `station.ts`.
-- **Mapa w procentach.** Miejsca mają pozycje w %, więc mapa skaluje się do każdej szerokości, a przejścia ludzików to zwykłe przejścia CSS (`left`/`top`).
+- **Jedna geometria dla symulacji i 3D.** Symulacja i meble używają planu w kafelkach 16 px, a scena 3D przelicza go na metry (`walk.ts` → `station3d.ts`). Dzięki temu drzwi, meble i ludzie są zawsze w tych samych miejscach. Portrety w panelach są nadal rysowane jako prostokąty SVG, bez plików graficznych.
+- **Wygląd z danych.** Kolory, znak rozpoznawczy i zachowanie mieszkańca to kilka linijek w `station.ts`; scena 3D buduje z nich bryły, więc nie ma osobnych modeli ani assetów.
 
 ---
 
@@ -110,9 +111,9 @@ web/src/
 
 ### About the game
 
-**Station Alive** is a tiny browser life sim in the spirit of The Sims. On a space station sits **Kepler Town**, drawn in a top-down space pixel-art style (roofless station modules, a neon corridor, open space with stars, a planet and a satellite around it): nine places (Habitat, Canteen, Clinic, Command Room, Greenhouse, Shuttle Hangar, Star Park, Nebula Lounge, Life Support) and eight residents.
+**Station Alive** is a tiny browser life sim in the spirit of The Sims. It is set in **Kepler Town**, a space-station town shown in 3D (three.js): station modules, a corridor and open space with stars, a planet and a satellite around it. There are nine places (Habitat, Canteen, Clinic, Command Room, Greenhouse, Shuttle Hangar, Star Park, Nebula Lounge, Life Support) and eight residents. There is no character creator and no separate player character — the game starts straight away with the crew.
 
-- Every resident is a **pixel-art little person** (an SVG sprite) with their own look, job and personality, plus a location, **mood, fatigue, hunger, a goal and a short memory** (last 5 events).
+- Every resident is a **3D character** (with a pixel portrait in the panels) with their own look, job and personality, plus a location, **mood, fatigue, hunger, a goal and a short memory** (last 5 events).
 - They walk the streets, work, eat in the canteen, sleep in their pods, meet and chat; a bubble above each head shows their initials and an activity icon (🔧 🍜 💤 💬), or their words when they speak; notable events go to the **station log**.
 - One tick is 10 minutes of town time, with pause and 1x/2x/4x speed.
 - **Click a resident** to see their thoughts, needs and memory and open their **terminal**. Type e.g. "go grab some food"; they answer in character and do it in town.
@@ -149,15 +150,15 @@ It starts a program on your computer, so it is locked down: dev mode only (403 i
 
 ### Tech stack
 
-Next.js 16 (App Router), React 19, TypeScript (`strict`), Next.js Route Handlers, Claude Code CLI, optional Google Gemini API, zod, Tailwind CSS 4, Vitest + Testing Library, Storybook 11.
+Next.js 16 (App Router), React 19, TypeScript (`strict`), three.js + React Three Fiber + drei, Next.js Route Handlers, Claude Code CLI, optional Google Gemini API, zod, Tailwind CSS 4, Vitest + Testing Library, Storybook 11.
 
 ### Design decisions
 
 - **A daily routine instead of dice rolls.** Every resident follows a schedule (`schedule.ts`, shifted by a few minutes per person): sleep in their own bed, morning coffee, breakfast, work, lunch, dinner, an evening of rest or chatting. Urgent needs can interrupt it.
-- **Walking through doors, not walls.** `walk.ts` (pure, tested) turns "in the canteen, eating" into a specific chair and builds a route: door, corridor, target door. `TownMap` moves the residents with a `requestAnimationFrame` loop at a calm pace (~70 px/s), writing positions straight to the DOM so React doesn't re-render 60 times a second.
+- **Walking through doors, not walls.** `walk.ts` (pure, tested) turns "in the canteen, eating" into a specific chair and builds a route: door, corridor, target door. The 3D scene animates the residents every frame at a calm pace (~70 px/s) without re-rendering React state 60 times a second.
 - **Logic lives in pure functions.** `tick(world, overrides, rng)` takes the old world and returns a new one without mutation. React only fires the tick every few seconds and renders the result; the whole simulation is tested without a browser.
 - **Seeded randomness** (`createRng`) makes runs reproducible in tests.
 - **The AI only advises.** A Claude/Gemini decision is a goal locked for a few ticks; rules still guard urgent needs, and `normalizeDecision` fixes illogical goals (IRIS never eats or sleeps).
 - **AI output is untrusted.** Every model answer goes through a zod schema; a bad answer means falling back to rules, not a broken game.
-- **Pixel art without images.** People, furniture and floors are SVG rectangles on a 16 px tile grid with `shape-rendering="crispEdges"`; no image files, no game engine. A resident's look is data (colours + one signature feature), so adding a resident is a few lines in `station.ts`.
-- **Percent-based map.** Places are positioned in %, so the map scales to any width, and movement is a plain CSS transition on `left`/`top`.
+- **One geometry for the simulation and 3D.** The simulation and furniture use a 16 px tile plan, and the 3D scene converts it to metres (`walk.ts` → `station3d.ts`). Doors, furniture and people therefore always line up. Panel portraits are still SVG rectangles, with no image files.
+- **Looks from data.** A resident's colours, signature feature and behaviour are a few lines in `station.ts`; the 3D scene builds meshes from them, so there are no separate models or assets.

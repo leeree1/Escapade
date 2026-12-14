@@ -40,7 +40,6 @@ export const planMinute = (tick: number) => (((tick % TICKS_PER_DAY) + TICKS_PER
 /** Godzina kroku planu, np. 690 -> "17:30". */
 export const planClock = (at: number) => stationClock(at / 10);
 
-export const isCrew = (id: AgentId): id is CrewId => id !== "player";
 const short = (agent: Pick<Agent, "name">) => agent.name.split(" ").at(-1) ?? agent.name;
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -62,10 +61,10 @@ export function createMind(): Mind {
   return { memories: [], plan: [], planDay: -1, sinceReflection: 0, nextId: 1 };
 }
 
-/** Dokłada umysły całej załodze (gracz ma swój panel, więc umysłu nie potrzebuje). Istniejące zostają. */
+/** Dokłada umysły całej załodze. Istniejące zostają. */
 export function addMinds(world: World): World {
   const minds: Minds = { ...world.minds };
-  for (const agent of world.agents) if (isCrew(agent.id) && !minds[agent.id]) minds[agent.id] = createMind();
+  for (const agent of world.agents) if (!minds[agent.id]) minds[agent.id] = createMind();
   return { ...world, minds };
 }
 
@@ -148,7 +147,7 @@ export function retrieve(mind: Mind, query: readonly string[], now: number, k = 
 /** Zapytanie opisujące bieżącą sytuację agenta: miejsce, ludzie obok, bieżący punkt planu. */
 export function situationQuery(world: World, agent: Agent): string[] {
   const nearby = world.agents.filter((o) => o.id !== agent.id && o.room === agent.room && o.action !== "sleeping").map(short);
-  const mind = isCrew(agent.id) ? world.minds?.[agent.id] : undefined;
+  const mind = world.minds?.[agent.id];
   const step = mind ? currentStep(mind, world.tick) : null;
   return [getRoom(agent.room).name, ...nearby, step?.label ?? "", world.event?.kind ?? ""];
 }
@@ -210,7 +209,6 @@ function intention(world: World, agent: Agent, mind: Mind, day: number): Pick<Pl
 
 /** Plan dnia z reguł: rytm dnia (schedule.ts) + cel w pracy z osobowości + wieczorna intencja i hobby. */
 export function makePlan(world: World, agent: Agent, mind: Mind, day: number): PlanStep[] {
-  if (!isCrew(agent.id)) return [];
   const persona = PERSONAS[agent.id];
   const workLabel = persona.dailyGoals[day % persona.dailyGoals.length];
   const steps: PlanStep[] = [];
@@ -270,7 +268,6 @@ function planToTell(world: World, agent: Agent, mind: Mind, topic: MemoryRecord)
 
 /** Planowana wizyta w tej chwili: dokąd iść i co myśleć. Używa jej mózg regułowy (rules.ts) w czasie wolnym. */
 export function plannedVisit(world: World, agent: Agent): { room: RoomId; with: AgentId; thought: string } | null {
-  if (!isCrew(agent.id)) return null;
   const mind = world.minds?.[agent.id];
   const step = mind ? currentStep(mind, world.tick) : null;
   if (!step?.with || step.done) return null;
@@ -283,7 +280,6 @@ export function plannedVisit(world: World, agent: Agent): { room: RoomId; with: 
 
 /** Z kim agent chce teraz rozmawiać (silnik wybiera go na rozmówcę, jeśli jest obok). */
 export function plannedPartner(world: World, id: AgentId): AgentId | null {
-  if (!isCrew(id)) return null;
   const mind = world.minds?.[id];
   const step = mind ? currentStep(mind, world.tick) : null;
   return step?.with && !step.done ? step.with : null;
@@ -305,10 +301,9 @@ const timesTold = (mind: Mind, topic: string) => mind.memories.filter((m) => m.t
  * Jeśli plan mówi "powiedz X o Y", to wygrywa właśnie Y. Brak tematu = null = zwykła pogawędka.
  */
 export function gossipFor(world: World, speaker: Agent, listener: Agent): { line: string; reply: string; topic: string } | null {
-  if (!isCrew(speaker.id)) return null;
   const mine = world.minds?.[speaker.id];
   if (!mine) return null;
-  const theirs = isCrew(listener.id) ? world.minds?.[listener.id] : undefined;
+  const theirs = world.minds?.[listener.id];
   const candidates = knownTopics(mine).filter(
     (m) =>
       m.importance >= SHARE_AT &&
@@ -398,7 +393,7 @@ export function stepMinds(before: World, after: World): World {
   const wasById = new Map(before.agents.map((a) => [a.id, a]));
   const eventStarted = after.event && after.event.startedAt === now ? after.event : null;
 
-  // Kłótnie i miłe gesty gracza w tym ticku: świadkowie to zapamiętają i rozniosą.
+  // Kłótnie w tym ticku: świadkowie to zapamiętają i rozniosą.
   const scenes: { a: Agent; b: Agent; topic: string; fact: string; importance: number }[] = [];
   for (const a of after.agents) {
     const b = a.talk ? byId.get(a.talk.with) : undefined;
@@ -406,14 +401,9 @@ export function stepMinds(before: World, after: World): World {
     const place = getRoom(a.room).name;
     const pair = [a.id, b.id].join("|");
     if (a.talk.tone === "quarrel") scenes.push({ a, b, topic: `quarrel:${pair}:${day}`, fact: `${short(a)} and ${short(b)} argued in the ${place}`, importance: 5 });
-    else if (a.talk.tone === "warm" && (a.id === "player" || b.id === "player")) {
-      const [p, other] = a.id === "player" ? [a, b] : [b, a];
-      scenes.push({ a: p, b: other, topic: `nice:${pair}:${day}`, fact: `${short(p)} was really nice to ${short(other)}`, importance: 4 });
-    }
   }
 
   for (const agent of after.agents) {
-    if (!isCrew(agent.id)) continue;
     let mind = minds[agent.id];
     if (!mind) continue;
     const was = wasById.get(agent.id);
@@ -461,11 +451,10 @@ export function stepMinds(before: World, after: World): World {
     if (agent.talk && other) {
       const name = short(other);
       const place = getRoom(agent.room).name;
-      const plus = other.id === "player" ? 1 : 0;
       const known = agent.talk.topic ? knownTopics(mind).find((m) => m.topic === agent.talk!.topic) : undefined;
-      const source = agent.talk.topic && !agent.talk.told && isCrew(other.id) && after.minds[other.id] ? knownTopics(after.minds[other.id]!).find((m) => m.topic === agent.talk!.topic) : undefined;
+      const source = agent.talk.topic && !agent.talk.told && after.minds[other.id] ? knownTopics(after.minds[other.id]!).find((m) => m.topic === agent.talk!.topic) : undefined;
       if (agent.talk.topic && agent.talk.told && known) {
-        mind = remember(mind, now, { kind: "conversation", text: `Told ${name} that ${known.fact}.`, importance: 3 + plus, about: [other.id], topic: known.topic, fact: known.fact });
+        mind = remember(mind, now, { kind: "conversation", text: `Told ${name} that ${known.fact}.`, importance: 3, about: [other.id], topic: known.topic, fact: known.fact });
       } else if (agent.talk.topic && source && !knows(mind, source.topic!)) {
         const learned: NewMemory = {
           kind: "conversation",
@@ -482,12 +471,7 @@ export function stepMinds(before: World, after: World): World {
         const tone = agent.talk.tone;
         const said = other.speech ? ` ${name} said: "${other.speech}"` : "";
         const text = tone === "quarrel" ? `Argued with ${name} in the ${place}.${said}` : `Talked with ${name} in the ${place}.${said}`;
-        mind = remember(mind, now, { kind: "conversation", text, importance: (tone === "quarrel" ? 6 : tone === "warm" ? 3 : 2) + plus, about: [other.id] });
-      }
-      // Gracz to nowa osoba w miasteczku: o pierwszym spotkaniu warto opowiedzieć innym.
-      if (other.id === "player" && !knows(mind, "player:new")) {
-        const fact = `${name} is the new ${other.role.toLowerCase()} in town`;
-        mind = remember(mind, now, { kind: "observation", text: `Met ${name}, the newcomer.`, importance: 5, about: ["player"], topic: "player:new", fact });
+        mind = remember(mind, now, { kind: "conversation", text, importance: tone === "quarrel" ? 6 : tone === "warm" ? 3 : 2, about: [other.id] });
       }
       // Wizyta z planu się udała.
       if (mind.plan.some((s) => s.with === other.id && !s.done)) {

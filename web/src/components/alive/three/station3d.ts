@@ -3,11 +3,10 @@ import { CREW, DOORS, ROOMS } from "@/sim/station";
 import type { Action, Agent, AgentId, RoomId, World } from "@/sim/types";
 import { ACTION_ICON, FEELING_LABEL } from "../labels";
 import type { PixelIconName } from "../PixelIcon";
-import { VIEW_H, VIEW_W, WALL } from "../TownArt";
-import { roomPx, spotFor, type Pt } from "../walk";
+import { roomPx, spotFor, VIEW_H, VIEW_W, WALL, type Pt } from "../walk";
 
 // Czyste funkcje sceny 3D (bez three.js i Reacta), więc łatwo je przetestować w Vitest.
-// Symulacja i mapa 2D liczą wszystko w pikselach mapy (1024 x 640). Scena 3D używa "metrów":
+// Symulacja liczy wszystko w pikselach planu (1024 x 640). Scena 3D używa "metrów":
 // oś X = szerokość mapy, oś Z = wysokość mapy (w głąb ekranu), oś Y = do góry.
 
 /** Ile pikseli mapy 2D to 1 jednostka (metr) w 3D. 20 px = 1 m, więc mapa ma ok. 51 x 32 m. */
@@ -48,20 +47,20 @@ export function roomBox(id: RoomId): Box2 {
   return { x: c.x, z: c.z, w: units(r.w), d: units(r.h) };
 }
 
-/** Punkt wewnątrz pokoju podany tak jak w TownArt (piksele liczone od lewego górnego rogu podłogi, za ścianą). */
+/** Punkt wewnątrz pokoju w pikselach liczonych od lewego górnego rogu podłogi, za ścianą. */
 export function inRoom(id: RoomId, x: number, y: number): Vec2 {
   const r = roomPx(id);
   return toWorld({ x: r.x + WALL + x, y: r.y + WALL + y });
 }
 
-/** Wnętrze pokoju w pikselach (to samo w, h, które dostaje Furniture w TownArt). */
+/** Wnętrze pokoju w pikselach (to samo w, h, którego używają meble 3D). */
 export function interiorPx(id: RoomId): { w: number; h: number } {
   const r = roomPx(id);
   return { w: r.w - 2 * WALL, h: r.h - 2 * WALL };
 }
 
 const TOP_ROW: readonly RoomId[] = ["habitat", "canteen", "clinic", "tower"];
-/** Szerokość drzwi: 2 kafle mapy (32 px), jak w TownArt. */
+/** Szerokość drzwi: 2 kafle mapy (32 px). */
 export const DOOR_W = units(32);
 
 /** Odcinek ściany: środek, długość i kierunek ("x" = wzdłuż osi X, "z" = wzdłuż osi Z). */
@@ -90,7 +89,7 @@ export function splitWithGaps(from: number, to: number, gaps: readonly { at: num
 }
 
 /**
- * Ściany pokoju z dziurami na drzwi, tak jak w rysunku 2D:
+ * Ściany pokoju z dziurami na drzwi:
  * - górny rząd ma drzwi w ścianie południowej (na korytarz), dolny rząd w północnej,
  * - sąsiad po prawej, jeśli są połączone (DOORS), dostaje drzwi w ścianie wschodniej.
  * Star Park nie ma ścian (to otwarty skwer).
@@ -275,7 +274,6 @@ export function approach(current: number, target: number, dt: number, rate = 10)
 export function restingYaw(agent: Pick<Agent, "id" | "action" | "room" | "talk">, at: Pt, partnerAt?: Pt): number | null {
   if (agent.action === "sleeping" && agent.room === "habitat") return 0;
   if (agent.action === "eating" && agent.room === "canteen") {
-    if (agent.id === "player") return 0;
     const i = CREW.findIndex((c) => c.id === agent.id);
     return i % 2 === 0 ? Math.PI / 2 : -Math.PI / 2;
   }
@@ -319,7 +317,6 @@ export interface Label {
   /** Słowo o nastroju (do czytnika ekranu i podpowiedzi). */
   mood: string;
   speech: string | null;
-  isPlayer: boolean;
 }
 
 /**
@@ -347,16 +344,14 @@ export function shortName(name: string): string {
 
 /** Wszystko, co pokazujemy nad głową mieszkańca w 3D. */
 export function labelFor(agent: Agent, world: Pick<World, "event" | "tick">): Label {
-  const isPlayer = agent.id === "player";
   const feeling = feelingOf(agent, world.event, world.tick);
   return {
-    name: isPlayer ? agent.name : shortName(agent.name),
-    tag: isPlayer ? "You" : agent.role,
+    name: shortName(agent.name),
+    tag: agent.role,
     icon: ACTION_ICON[agent.action as Action],
     tone: FEELING_TONE[feeling],
     mood: FEELING_LABEL[feeling],
     speech: agent.speech ? clip(agent.speech) : null,
-    isPlayer,
   };
 }
 
@@ -367,7 +362,7 @@ export function labelFor(agent: Agent, world: Pick<World, "event" | "tick">): La
  * Liczone z tej samej funkcji spotFor, więc 2D i 3D nigdy się nie rozjadą.
  */
 export function canteenSeats(): { at: Vec2; yaw: number }[] {
-  const ids: AgentId[] = [...CREW.filter((c) => c.organic).map((c) => c.id), "player"];
+  const ids: AgentId[] = CREW.filter((c) => c.organic).map((c) => c.id);
   return ids.map((id) => {
     const spot = spotFor({ id, room: "canteen", action: "eating", workRoom: "canteen" });
     const yaw = restingYaw({ id, action: "eating", room: "canteen", talk: null }, spot) ?? 0;

@@ -1,12 +1,12 @@
 "use client";
 
 import { Html, OrbitControls, Stars } from "@react-three/drei";
-import { Canvas, type ThreeEvent, useFrame } from "@react-three/fiber";
-import { type ComponentRef, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { type ComponentRef, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { isActive } from "@/sim/events";
 import { ROOMS } from "@/sim/station";
-import type { AgentId, RoomId, World } from "@/sim/types";
+import type { AgentId, World } from "@/sim/types";
 import { syncWalker, type Walker } from "../walk";
 import { FLOOR_COLOR, type Prim, type Shape, stationPrims } from "./furniture";
 import { Resident } from "./Resident";
@@ -19,7 +19,7 @@ import { approach, labelFor, roomBox, toWorld, WORLD_D, WORLD_W } from "./statio
 //   ├─ meble i ściany: kilka InstancedMesh (jedna siatka na kształt, setki kopii)
 //   ├─ mieszkańcy: <Resident> z ruchem z walk.ts
 //   └─ kamera: OrbitControls (+ opcjonalne śledzenie wybranej osoby)
-// Symulacja (sim/) nic nie wie o 3D: dostajemy ten sam obiekt World co mapa 2D.
+// Symulacja (sim/) nic nie wie o 3D: dostajemy zwykły obiekt World.
 
 export interface StationSceneProps {
   world: World;
@@ -27,14 +27,13 @@ export interface StationSceneProps {
   onSelect: (id: AgentId) => void;
   running?: boolean;
   tickMs?: number;
-  onRoomClick?: (room: RoomId) => void;
   /** Kamera jedzie za wybranym mieszkańcem. */
   follow?: boolean;
   /** "Ogranicz ruch": bez machania kończynami, bez dryfu kamery i gwiazd. */
   reduced?: boolean;
   /** Zmiana tej liczby ustawia kamerę z powrotem w widok startowy. */
   resetKey?: number;
-  /** WebGL padł w trakcie (np. utrata kontekstu karty): rodzic przełącza na 2D. */
+  /** WebGL padł w trakcie (np. utrata kontekstu karty): rodzic pokazuje komunikat. */
   onFail?: (reason: string) => void;
 }
 
@@ -54,7 +53,7 @@ export default function StationScene(props: StationSceneProps) {
       onCreated={({ gl }) => {
         const canvas = gl.domElement;
         canvas.addEventListener("webglcontextlost", (event) => {
-          // Przy przełączeniu na 2D R3F sam "gubi" kontekst, sprzątając po sobie: canvas jest już wtedy odpięty od strony.
+          // R3F sam "gubi" kontekst, sprzątając po sobie: canvas jest już wtedy odpięty od strony.
           // Prawdziwa awaria to utrata kontekstu, gdy canvas nadal jest na ekranie.
           if (!canvas.isConnected) return;
           event.preventDefault();
@@ -68,8 +67,8 @@ export default function StationScene(props: StationSceneProps) {
   );
 }
 
-function SceneContent({ world, selectedId, onSelect, running = true, tickMs = 4000, onRoomClick, follow = false, reduced = false, resetKey = 0 }: StationSceneProps) {
-  // Stan chodzenia trzymamy w Map (poza Reactem), dokładnie jak TownMap w 2D.
+function SceneContent({ world, selectedId, onSelect, running = true, tickMs = 4000, follow = false, reduced = false, resetKey = 0 }: StationSceneProps) {
+  // Stan chodzenia trzymamy w Map (poza Reactem).
   const walkers = useRef(new Map<AgentId, Walker>());
   useLayoutEffect(() => {
     for (const agent of world.agents) walkers.current.set(agent.id, syncWalker(walkers.current.get(agent.id), agent));
@@ -84,7 +83,7 @@ function SceneContent({ world, selectedId, onSelect, running = true, tickMs = 40
       <color attach="background" args={["#05070d"]} />
       <Lights outage={event?.kind === "outage"} meteor={event?.kind === "meteor"} />
       <Space reduced={reduced} />
-      <Deck onRoomClick={onRoomClick} />
+      <Deck />
       <StaticPrims />
       {event?.kind === "birthday" && <Party />}
       {event?.kind === "meteor" && <Meteors reduced={reduced} />}
@@ -155,8 +154,7 @@ function Space({ reduced }: { reduced: boolean }) {
 
 /* ---------- pokład i podłogi ---------- */
 
-function Deck({ onRoomClick }: { onRoomClick?: (room: RoomId) => void }) {
-  const [hovered, setHovered] = useState<RoomId | null>(null);
+function Deck() {
   return (
     <group>
       {/* Płyta stacji: korytarz to po prostu odsłonięty pokład między pokojami. */}
@@ -171,35 +169,16 @@ function Deck({ onRoomClick }: { onRoomClick?: (room: RoomId) => void }) {
       </mesh>
       {ROOMS.map((room) => {
         const b = roomBox(room.id);
-        const active = onRoomClick && hovered === room.id;
-        const click = (event: ThreeEvent<MouseEvent>) => {
-          if (!onRoomClick || event.delta > 6) return;
-          event.stopPropagation();
-          onRoomClick(room.id);
-        };
         return (
           <group key={room.id}>
             <mesh
               position={[b.x, 0.02, b.z]}
-              onClick={click}
-              onPointerOver={(e) => {
-                if (!onRoomClick) return;
-                e.stopPropagation();
-                setHovered(room.id);
-                document.body.style.cursor = "pointer";
-              }}
-              onPointerOut={() => {
-                setHovered((h) => (h === room.id ? null : h));
-                document.body.style.cursor = "";
-              }}
             >
               <boxGeometry args={[b.w, 0.04, b.d]} />
               <meshStandardMaterial
                 color={FLOOR_COLOR[room.id]}
                 flatShading
                 roughness={0.9}
-                emissive={active ? "#f0b44c" : "#000000"}
-                emissiveIntensity={active ? 0.18 : 0}
               />
             </mesh>
             {/* Tabliczka z nazwą pokoju: pikselowy font interfejsu, nad północną krawędzią pokoju. */}

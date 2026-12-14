@@ -1,6 +1,6 @@
 import type { Feeling } from "@/sim/mood";
 import type { BondLabel } from "@/sim/relations";
-import type { Action, EventKind, GoalKind, SocialAct, TaskKind } from "@/sim/types";
+import type { Action, EventKind, GoalKind } from "@/sim/types";
 import type { PixelIconName } from "./PixelIcon";
 
 // Podpisy i ikonki czynności, wspólne dla mapy i panelu agenta.
@@ -54,32 +54,4 @@ export const EVENT_ICON: Record<EventKind, PixelIconName> = {
   outage: "bulb",
   meteor: "meteor",
   birthday: "cake",
-};
-
-/** Zadania gracza: podpis i ikonka w kolejce. */
-export const TASK_LABEL: Record<TaskKind, string> = {
-  go: "Go to",
-  eat: "Eat",
-  sleep: "Sleep",
-  work: "Work",
-  relax: "Relax",
-  shower: "Shower",
-  social: "Talk",
-};
-
-export const TASK_ICON: Record<TaskKind, PixelIconName> = {
-  go: "walking",
-  eat: "eating",
-  sleep: "sleeping",
-  work: "working",
-  relax: "fun",
-  shower: "drop",
-  social: "chatting",
-};
-
-export const SOCIAL_ICON: Record<SocialAct, PixelIconName> = {
-  talk: "chatting",
-  joke: "fun",
-  compliment: "heart",
-  argue: "bolt",
 };

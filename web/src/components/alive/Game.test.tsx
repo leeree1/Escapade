@@ -1,40 +1,47 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addPlayer, DEFAULT_PROFILE } from "@/sim/character";
-import { SAVE_KEY, serializeSave } from "@/sim/save";
+import { SAVE_KEY, SAVE_VERSION, serializeSave } from "@/sim/save";
 import { createWorld } from "@/sim/station";
 import { Game } from "./Game";
 
 // Game pyta serwer o mózg AI i terminal: w teście serwera nie ma, więc fetch "nie działa" (gra wybiera wtedy reguły).
 vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
 
-describe("Game (kreator -> gra -> zapis)", () => {
+describe("Game (gra od razu, bez kreatora)", () => {
   afterEach(() => window.localStorage.clear());
 
-  it("bez zapisu startuje od kreatora, a po utworzeniu postaci zapisuje grę", async () => {
-    const user = userEvent.setup();
+  it("bez zapisu od razu startuje miasteczko z ośmioma mieszkańcami i zapisuje grę", async () => {
     render(<Game />);
-    await user.type(await screen.findByRole("textbox"), "Sasza");
-    await user.click(screen.getByRole("button", { name: "Move in" }));
-    expect(await screen.findByRole("region", { name: "Your character: Sasza" })).toBeInTheDocument();
-    expect(window.localStorage.getItem(SAVE_KEY)).toContain('"name":"Sasza"');
+    expect(await screen.findByText("Residents · 8")).toBeInTheDocument();
+    const saved = JSON.parse(window.localStorage.getItem(SAVE_KEY)!);
+    expect(saved.version).toBe(SAVE_VERSION);
+    expect(saved.world.agents).toHaveLength(8);
+    expect(saved.world.agents.map((agent: { id: string }) => agent.id)).toEqual(["okafor", "iris", "kral", "sato", "mendez", "brooks", "tanaka", "haddad"]);
+    expect(saved.world.player).toBeUndefined();
   });
 
-  it("z zapisem wraca prosto do gry, a 'New game' (po potwierdzeniu) czyści zapis", async () => {
+  it("z zapisem wraca do gry, a 'New game' (po potwierdzeniu) tworzy świeży świat z ośmioma osobami", async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem(SAVE_KEY, serializeSave(addPlayer(createWorld(), { ...DEFAULT_PROFILE, name: "Nova" }), 1));
+    window.localStorage.setItem(SAVE_KEY, serializeSave({ ...createWorld(), tick: 4 }, 1));
     render(<Game />);
-    expect(await screen.findByRole("region", { name: "Your character: Nova" })).toBeInTheDocument();
+    expect(await screen.findByText("Residents · 8")).toBeInTheDocument();
+    expect(screen.getByLabelText("Station time")).toHaveTextContent("06:40");
+
     await user.click(screen.getByRole("button", { name: "New game" }));
     await user.click(screen.getByRole("button", { name: "Yes, new game" }));
-    expect(await screen.findByRole("form", { name: "Create your character" })).toBeInTheDocument();
-    expect(window.localStorage.getItem(SAVE_KEY)).toBeNull();
+    expect(await screen.findByText("Residents · 8")).toBeInTheDocument();
+    expect(screen.getByLabelText("Station time")).toHaveTextContent("06:00");
+    const saved = JSON.parse(window.localStorage.getItem(SAVE_KEY)!);
+    expect(saved.version).toBe(SAVE_VERSION);
+    expect(saved.world.agents).toHaveLength(8);
   });
 
-  it("zepsuty zapis nie psuje gry: startuje kreator", async () => {
+  it("zepsuty zapis nie psuje gry: startuje nowa gra z ośmiorgiem mieszkańców", async () => {
     window.localStorage.setItem(SAVE_KEY, "{broken");
     render(<Game />);
-    expect(await screen.findByRole("form", { name: "Create your character" })).toBeInTheDocument();
+    expect(await screen.findByText("Residents · 8")).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(SAVE_KEY)!).world.agents).toHaveLength(8);
+    expect(screen.queryByRole("form", { name: "Create your character" })).not.toBeInTheDocument();
   });
 });

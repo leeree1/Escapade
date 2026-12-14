@@ -54,7 +54,7 @@ export const PERSONAS: Record<CrewId, Persona> = {
   kral: {
     traits: ["kind", "sleepy", "clumsy"],
     backstory: "Built half of Life Support with his own hands. Talks to machines more than to people.",
-    goals: ["Keep the air clean", "Teach Rivera everything he knows"],
+    goals: ["Keep the air clean", "Train the next engineer"],
     interests: ["old radios", "noodles"],
     dailyGoals: ["Check the air fans", "Grease valve three", "Test the backup pumps"],
     discoveries: [
@@ -76,7 +76,7 @@ export const PERSONAS: Record<CrewId, Persona> = {
   mendez: {
     traits: ["cheerful", "nerdy", "talkative"],
     backstory: "Names every plant he grows. Dreams of the first space-grown mango.",
-    goals: ["Grow a mango on the station", "Win the fertiliser argument with Lindqvist"],
+    goals: ["Grow a mango on the station", "Make the greenhouse the greenest room"],
     interests: ["plants", "terrible puns"],
     dailyGoals: ["Water the tomatoes", "Prune the beans", "Test a new seed mix"],
     discoveries: [
@@ -87,7 +87,7 @@ export const PERSONAS: Record<CrewId, Persona> = {
   brooks: {
     traits: ["bold", "funny", "restless"],
     backstory: "Youngest pilot in her class. Has been grounded for three months and hates every minute of it.",
-    goals: ["Fly to the rings", "Beat Petrov at arm wrestling"],
+    goals: ["Fly to the rings", "Beat Haddad at arm wrestling"],
     interests: ["racing games", "star maps"],
     dailyGoals: ["Test the shuttle engine", "Polish the cockpit", "Plan a flight route"],
     discoveries: [
@@ -115,94 +115,6 @@ export const PERSONAS: Record<CrewId, Persona> = {
     discoveries: [
       { key: "open-mic", fact: "there is an open mic at the Nebula Lounge tonight", importance: 5 },
       { key: "song", fact: "a new song about Earth is almost finished", importance: 4 },
-    ],
-  },
-  rivera: {
-    traits: ["impatient", "handy", "loyal"],
-    backstory: "Grew up in a shipyard. Kral's apprentice, and secretly better with wiring than he is.",
-    goals: ["Become chief engineer one day", "Fix things before they break"],
-    interests: ["engines", "loud music"],
-    dailyGoals: ["Rewire the backup battery", "Clean the water filters", "Inspect the pipes"],
-    discoveries: [
-      { key: "recycler", fact: "the water recycler is running hot", importance: 6 },
-      { key: "battery", fact: "the backup battery needs a new cell", importance: 5 },
-    ],
-  },
-  novak: {
-    traits: ["tidy", "upbeat", "organised"],
-    backstory: "Keeps a notebook with everyone's allergies and birthdays. Nobody knows how she finds the time.",
-    goals: ["Keep the clinic spotless", "Start a morning stretching club"],
-    interests: ["yoga", "crosswords"],
-    dailyGoals: ["Sort the supplies", "Sterilise the tools", "Call in the missed check-ups"],
-    discoveries: [
-      { key: "bandages", fact: "the clinic is running low on bandages", importance: 5 },
-      { key: "scanner", fact: "the medical scanner keeps beeping for no reason", importance: 5 },
-    ],
-  },
-  adeyemi: {
-    traits: ["quiet", "precise", "observant"],
-    backstory: "Navigated deep-space freighters alone for years. Prefers stars to small talk.",
-    goals: ["Map every comet near the station", "Decode the strange signal"],
-    interests: ["astronomy", "radio"],
-    dailyGoals: ["Update the star charts", "Listen to the long-range radio", "Check the orbit"],
-    discoveries: [
-      { key: "comet", fact: "a comet will pass close to the station this week", importance: 7 },
-      { key: "signal", fact: "the long-range antenna picked up a strange signal", importance: 7 },
-    ],
-  },
-  lindqvist: {
-    traits: ["dreamy", "artistic", "stubborn"],
-    backstory: "Studied art before botany. Her glowing moss is the prettiest thing on the station.",
-    goals: ["Cover the park in glowing moss", "Prove Mendez wrong about fertiliser"],
-    interests: ["painting", "glowing moss"],
-    dailyGoals: ["Mix the nutrient water", "Grow new moss tiles", "Fix the humidity"],
-    discoveries: [
-      { key: "moss", fact: "the new moss tiles are glowing in the dark", importance: 5 },
-      { key: "humidity", fact: "the Greenhouse humidity is way too high", importance: 4 },
-    ],
-  },
-  petrov: {
-    traits: ["loud", "strong", "proud"],
-    backstory: "Has moved every crate on Kepler Town at least once. Counts them in his sleep.",
-    goals: ["Run the tidiest hangar in the sector", "Win the arm wrestling rematch"],
-    interests: ["arm wrestling", "football"],
-    dailyGoals: ["Count the crates", "Unload the cargo bay", "Fix the forklift"],
-    discoveries: [
-      { key: "crate", fact: "a crate in the hangar arrived with the wrong label", importance: 5 },
-      { key: "parking", fact: "Brooks parked the shuttle crooked again", importance: 5, about: ["brooks"] },
-    ],
-  },
-  chen: {
-    traits: ["early", "cheerful", "generous"],
-    backstory: "Baked for a whole moon base. Gets up at four and is happy about it.",
-    goals: ["Bake bread every single day", "Teach Tanaka her secret recipe"],
-    interests: ["baking", "board games"],
-    dailyGoals: ["Bake the morning bread", "Make cinnamon buns", "Order more flour"],
-    discoveries: [
-      { key: "bread", fact: "fresh bread comes out of the oven at seven", importance: 4 },
-      { key: "flour", fact: "the flour delivery was half empty", importance: 5 },
-    ],
-  },
-  reyes: {
-    traits: ["friendly", "nosy", "night owl"],
-    backstory: "Pours coffee by day and cocktails by night. Hears every secret on the station.",
-    goals: ["Open her own cafe", "Know everyone's favourite drink"],
-    interests: ["coffee", "karaoke"],
-    dailyGoals: ["Fix the coffee machine", "Invent a new drink", "Clean the bar"],
-    discoveries: [
-      { key: "coffee", fact: "the coffee machine in the lounge finally works", importance: 4 },
-      { key: "concert", fact: "Haddad is planning a surprise concert", importance: 6, about: ["haddad"] },
-    ],
-  },
-  moreau: {
-    traits: ["gentle", "wise", "chatty"],
-    backstory: "The oldest resident. Planted the first tree in Star Park and still talks to it.",
-    goals: ["Keep Star Park green", "Tell every newcomer the story of the first tree"],
-    interests: ["gardening", "old stories"],
-    dailyGoals: ["Rake the park paths", "Fix the park lights", "Water the old tree"],
-    discoveries: [
-      { key: "lights", fact: "the park lights will be repaired tomorrow", importance: 4 },
-      { key: "bench", fact: "someone carved initials into the park bench", importance: 5 },
     ],
   },
 };

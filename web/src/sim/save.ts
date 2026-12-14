@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { ITEM_IDS } from "./career";
-import { JOB_IDS, TRAIT_IDS } from "./character";
 import { AGENT_IDS, ROOM_IDS } from "./station";
-import type { ItemId, JobId, Trait, World } from "./types";
+import type { World } from "./types";
 
 // Zapis gry w localStorage. Trzy zasady:
 // 1. Wersja w zapisie (SAVE_VERSION): gdy zmieni się kształt danych, stary zapis da się zmigrować albo odrzucić.
@@ -11,15 +9,14 @@ import type { ItemId, JobId, Trait, World } from "./types";
 // 3. Storage wstrzykujemy (getItem/setItem), więc w testach nie potrzeba przeglądarki.
 
 export const SAVE_KEY = "station-alive/save";
-export const SAVE_VERSION = 1;
+// Wersja 2: tylko ośmioro mieszkańców, bez kreatora postaci i postaci gracza.
+export const SAVE_VERSION = 2;
 
-const crewIds = AGENT_IDS;
-const agentIds = [...crewIds, "player"] as const;
+const agentIds = AGENT_IDS;
 const room = z.enum(ROOM_IDS);
 const need = z.number().min(0).max(100);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 const features = ["cap", "goggles", "bun", "leaf", "helmet", "chef", "headphones", "hologram", "short", "long", "ponytail", "spiky", "curly"] as const;
-const trait = z.enum(TRAIT_IDS as [Trait, ...Trait[]]);
 
 const agentSchema = z.object({
   id: z.enum(agentIds),
@@ -44,28 +41,6 @@ const agentSchema = z.object({
   talk: z
     .object({ with: z.enum(agentIds), tone: z.enum(["warm", "neutral", "quarrel"]), topic: z.string().max(80).optional(), told: z.boolean().optional() })
     .nullable(),
-  traits: z.array(trait).optional(),
-});
-
-const counters = { progress: z.number().int().min(0), age: z.number().int().min(0) };
-const taskSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("go"), room, ...counters }),
-  z.object({ kind: z.enum(["eat", "sleep", "work", "relax", "shower"]), ...counters }),
-  z.object({ kind: z.literal("social"), act: z.enum(["talk", "joke", "compliment", "argue"]), with: z.enum(crewIds), ...counters }),
-]);
-
-const playerSchema = z.object({
-  pronouns: z.enum(["she", "he", "they"]),
-  job: z.enum(JOB_IDS as [JobId, ...JobId[]]),
-  traits: z.array(trait).max(3),
-  needs: z.object({ social: need, fun: need, hygiene: need }),
-  queue: z.array(taskSchema).max(5),
-  level: z.number().int().min(1).max(5),
-  xp: z.number().min(0),
-  credits: z.number().min(0),
-  owned: z.array(z.enum(ITEM_IDS as [ItemId, ...ItemId[]])),
-  wishesDone: z.array(z.enum(["first_meal", "first_shift", "meet_three", "make_friend", "level_two", "buy_item", "feel_great", "level_three"])),
-  stats: z.object({ meals: z.number().int().min(0), workTicks: z.number().int().min(0), met: z.array(z.enum(crewIds)) }),
 });
 
 // Umysły mieszkańców. Pole jest opcjonalne, więc starsze zapisy dalej się wczytują (wersja zapisu się nie zmienia),
@@ -119,8 +94,7 @@ export const worldSchema = z.object({
     .nullable(),
   calmUntil: z.number().int(),
   bonds: z.record(z.string(), z.number().min(-100).max(100)),
-  player: playerSchema.nullable(),
-  minds: z.partialRecord(z.enum(crewIds), mindSchema).optional(),
+  minds: z.partialRecord(z.enum(agentIds), mindSchema).optional(),
 });
 
 const saveSchema = z.object({
@@ -156,9 +130,7 @@ export function parseSave(raw: string | null): SaveData | null {
   }
   const parsed = saveSchema.safeParse(data);
   if (!parsed.success) return null;
-  // Zapis musi mieć gracza i jego Agent (bez tego nie ma czym grać).
   const { world } = parsed.data;
-  if (!world.player || !world.agents.some((a) => a.id === "player")) return null;
   return { seed: parsed.data.seed, savedAt: parsed.data.savedAt, world };
 }
 

@@ -190,6 +190,5 @@ export function tick(world: World, overrides: Partial<Record<AgentId, Decision>>
     event,
     calmUntil: stepped.calmUntil,
     bonds,
-    player: world.player,
   };
 }

@@ -33,8 +33,8 @@ describe("relacje", () => {
   it("relationsOf sortuje od najsilniejszej relacji (także wrogości)", () => {
     const world = createWorld();
     const list = relationsOf(world, "kral");
-    expect(list).toHaveLength(15);
-    // Uczennica Rivera (35) > kucharka (20) > kapitan (-15): kolejność po wartości bezwzględnej.
-    expect(list.map((r) => r.id).slice(0, 3)).toEqual(["rivera", "tanaka", "okafor"]);
+    expect(list).toHaveLength(7);
+    // Kucharka Tanaka (20) > kapitan Okafor (-15): kolejność po wartości bezwzględnej.
+    expect(list.map((r) => r.id).slice(0, 2)).toEqual(["tanaka", "okafor"]);
   });
 });

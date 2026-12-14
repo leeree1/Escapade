@@ -34,8 +34,8 @@ describe("stepEvents", () => {
     const rng = () => values.shift() ?? 0;
     const { event, log } = stepEvents(createWorld(), MORNING_8, rng);
     expect(event?.kind).toBe("birthday");
-    expect(event?.hostId).toBe("moreau");
-    expect(log[0]).toMatch(/Moreau's birthday/);
+    expect(event?.hostId).toBe("haddad");
+    expect(log[0]).toMatch(/Haddad's birthday/);
   });
 });
 

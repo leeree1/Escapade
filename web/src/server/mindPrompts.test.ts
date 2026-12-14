@@ -12,7 +12,7 @@ describe("mindPrompts", () => {
 
   it("przyjmuje poprawny JSON (także w ```json), a zły kształt odrzuca", () => {
     expect(parseMindResult("dialogue", '```json\n{"line": "Hi!", "reply": "Hello."}\n```')).toEqual({ kind: "dialogue", line: "Hi!", reply: "Hello." });
-    expect(parseMindResult("reflect", '{"insights": ["I like Rivera."]}')).toEqual({ kind: "reflect", insights: ["I like Rivera."] });
+    expect(parseMindResult("reflect", '{"insights": ["I like Tanaka."]}')).toEqual({ kind: "reflect", insights: ["I like Tanaka."] });
     expect(parseMindResult("plan", '{"steps": [{"time": "8am", "activity": "x", "room": "moon", "goal": "fly"}]}')).toBeNull();
     expect(parseMindResult("dialogue", "Sure! Here you go.")).toBeNull();
   });

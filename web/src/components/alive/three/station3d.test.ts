@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createWorld } from "@/sim/station";
 import type { Agent } from "@/sim/types";
-import { VIEW_H, VIEW_W } from "../TownArt";
-import { doorOutside } from "../walk";
+import { doorOutside, VIEW_H, VIEW_W } from "../walk";
 import {
   anchorFor,
   angleDiff,
@@ -158,7 +157,6 @@ describe("etykiety", () => {
     expect(label.icon).toBe("eating");
     expect(label.tone).toBe("good");
     expect(label.speech).toBe("Hello!");
-    expect(label.isPlayer).toBe(false);
   });
 });
 

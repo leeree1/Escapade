@@ -11,12 +11,11 @@ describe("AgentInspector", () => {
     expect(screen.getByText("grumpy")).toBeInTheDocument();
     const list = within(screen.getByRole("list", { name: "Relations" }));
     const items = list.getAllByRole("listitem");
-    // Kral lubi uczennicę (35) i kucharkę (20), nie lubi kapitan (-15); reszta to 0, więc jej nie pokazujemy.
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent("Dani Rivera");
-    expect(items[1]).toHaveTextContent("Yuki Tanaka");
-    expect(items[2]).toHaveTextContent("Captain Mara Okafor");
-    expect(items[2]).toHaveTextContent("-15");
+    // Kral lubi kucharkę (20), nie lubi kapitana (-15); reszta to 0, więc jej nie pokazujemy.
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Yuki Tanaka");
+    expect(items[1]).toHaveTextContent("Captain Mara Okafor");
+    expect(items[1]).toHaveTextContent("-15");
   });
 
   it("bez relacji pokazuje pusty stan", () => {
