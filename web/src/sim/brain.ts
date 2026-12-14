@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { retrieve, situationQuery } from "./mind";
 import { ROOM_IDS, stationClock } from "./station";
-import type { AgentId, Decision, World } from "./types";
+import type { CrewId, Decision, World } from "./types";
 
 // Warstwa "mózgu" za wspólnym interfejsem. Symulacja nie wie, KTO myśli:
 // - rulesOnlyBrain: nic nie wysyła, wszystkie decyzje podejmują reguły (za darmo, bez klucza),
@@ -12,7 +13,7 @@ export interface Brain {
   /** "rules" = tylko reguły, "ai" = reguły + co kilka ticków decyzja z modelu. */
   mode: "rules" | "ai";
   /** Decyzja dla jednego agenta albo null (wtedy decydują reguły). */
-  think(world: World, agentId: AgentId): Promise<Decision | null>;
+  think(world: World, agentId: CrewId): Promise<Decision | null>;
 }
 
 export const rulesOnlyBrain: Brain = {
@@ -31,13 +32,23 @@ export class BrainUnavailableError extends Error {
   }
 }
 
+/** Do promptu: 5 najlepszych wspomnień z umysłu (recency + importance + relevance), a bez umysłów ostatnie notatki. */
+function memoryFor(world: World, agentId: CrewId): string[] {
+  const agent = world.agents.find((a) => a.id === agentId);
+  const mind = world.minds?.[agentId];
+  if (!agent) return [];
+  if (!mind) return agent.memory;
+  return retrieve(mind, situationQuery(world, agent), world.tick, 5).results.map((r) => r.memory.text);
+}
+
 /** Zrzut stanu wysyłany na serwer: tylko to, czego potrzebuje prompt, bez całego dziennika. */
-export function toThinkRequest(world: World, agentId: AgentId) {
+export function toThinkRequest(world: World, agentId: CrewId) {
   const agent = world.agents.find((a) => a.id === agentId);
   return {
     agentId,
     clock: stationClock(world.tick),
-    crew: world.agents.map(({ id, room, action, mood, fatigue, hunger }) => ({
+    // Postać gracza nie trafia do promptu: serwer zna tylko stałą załogę (i tak ją waliduje).
+    crew: world.agents.flatMap(({ id, room, action, mood, fatigue, hunger }) => (id === "player" ? [] : [{
       id,
       room,
       action,
@@ -45,8 +56,8 @@ export function toThinkRequest(world: World, agentId: AgentId) {
       mood: Math.round(mood),
       fatigue: Math.round(fatigue),
       hunger: Math.round(hunger),
-    })),
-    memory: (agent?.memory ?? []).map((note) => note.slice(0, 160)),
+    }])),
+    memory: memoryFor(world, agentId).map((note) => note.slice(0, 160)),
   };
 }
 

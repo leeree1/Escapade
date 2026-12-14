@@ -7,7 +7,7 @@ const preview: Preview = {
     layout: "padded",
     backgrounds: {
       options: {
-        space: { name: "Space (game background)", value: "#060a14" },
+        space: { name: "Space (game background)", value: "#0a0d13" },
       },
     },
   },

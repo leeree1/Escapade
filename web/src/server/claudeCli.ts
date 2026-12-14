@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { ROOM_IDS } from "@/sim/station";
-import type { AgentId, Decision } from "@/sim/types";
+import type { CrewId, Decision } from "@/sim/types";
+import { personaBrief } from "@/sim/personas";
 import { describeStation, goals, personaOf, type ThinkRequest } from "./agentBrain";
 
 // "Terminal agenta": rozmowa z agentem przez lokalne Claude Code CLI (polecenie `claude`).
@@ -46,9 +47,11 @@ export const agentReplySchema = z.object({
   say: z.string().trim().min(1).max(90).optional(),
 });
 
-export function personaPrompt(agentId: AgentId): string {
+export function personaPrompt(agentId: CrewId): string {
   return [
     `You are ${personaOf(agentId)}`,
+    // Osobowość (cechy, historia, cele): ta sama, którą widać w panelu umysłu (sim/personas.ts).
+    personaBrief(agentId),
     "You live in Kepler Town in 'Station Alive', a small, friendly life simulation. The player talks to you through a terminal.",
     "Stay in character. Keep it light: no violence, no sabotage, no romance. You have no tools; you only talk and decide what you do next.",
     `Rooms: ${ROOM_IDS.join(", ")}. Eating happens in canteen, sleeping in habitat. Goals: ${goals.join(", ")}.`,
@@ -242,7 +245,7 @@ export async function checkClaudeCli(options: Omit<RunOptions, "cwd"> = {}): Pro
 }
 
 export interface AskViaCliInput {
-  agentId: AgentId;
+  agentId: CrewId;
   message: string;
   sessionId?: string;
   snapshot: ThinkRequest;
@@ -276,4 +279,25 @@ export async function askAgentViaCli(input: AskViaCliInput, options: Omit<RunOpt
   if (parsed.data.is_error) throw new ClaudeCliError(parsed.data.result.slice(0, 200) || "Claude CLI reported an error.");
 
   return { ...parseAgentReply(parsed.data.result), sessionId: parsed.data.session_id };
+}
+
+/**
+ * Jedno pytanie bez sesji (umysły: plan, refleksja, dialog). Zwraca sam tekst odpowiedzi modelu.
+ * Te same zabezpieczenia co terminal: prompt przez stdin, `--tools ""`, osobny folder tymczasowy.
+ */
+export async function askOnceViaCli(prompt: string, rules: string, options: Omit<RunOptions, "cwd"> & { baseDir?: string } = {}): Promise<string> {
+  const dir = path.join(/*turbopackIgnore: true*/ options.baseDir ?? path.join(os.tmpdir(), "escapade-agents"), "minds");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "CLAUDE.md"), rules, "utf8");
+  const stdout = await runClaude(buildCliArgs(), prompt, { ...options, cwd: dir });
+  let data: unknown;
+  try {
+    data = JSON.parse(stdout);
+  } catch {
+    throw new ClaudeCliError("Claude CLI output is not JSON.");
+  }
+  const parsed = cliResultSchema.safeParse(data);
+  if (!parsed.success) throw new ClaudeCliError("Unexpected Claude CLI output.");
+  if (parsed.data.is_error) throw new ClaudeCliError(parsed.data.result.slice(0, 200) || "Claude CLI reported an error.");
+  return parsed.data.result;
 }

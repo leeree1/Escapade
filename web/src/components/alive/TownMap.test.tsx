@@ -5,13 +5,14 @@ import { createWorld } from "@/sim/station";
 import { TownMap } from "./TownMap";
 
 describe("TownMap", () => {
-  it("rysuje wszystkie 9 miejsc i 8 mieszkańców jako przyciski", () => {
-    render(<TownMap world={createWorld()} selectedId={null} onSelect={() => {}} />);
+  it("rysuje wszystkie 9 miejsc i 16 mieszkańców jako przyciski", () => {
+    const { container } = render(<TownMap world={createWorld()} selectedId={null} onSelect={() => {}} />);
     expect(screen.getByText("Star Park")).toBeInTheDocument();
     // Każdy ma dymek z inicjałami, np. "YT:" dla Yuki Tanaki.
     expect(screen.getByText("YT:")).toBeInTheDocument();
-    expect(screen.getAllByText("💤")).toHaveLength(7); // rano wszyscy ludzie śpią
-    expect(screen.getAllByRole("button")).toHaveLength(8);
+    // Rano wszyscy ludzie śpią: w dymku ikonka pixel-art "sleeping" (zamiast emoji 💤).
+    expect(container.querySelectorAll('[data-icon="sleeping"]')).toHaveLength(15);
+    expect(screen.getAllByRole("button")).toHaveLength(16);
   });
 
   it("kliknięcie ludzika wybiera go", async () => {
@@ -36,5 +37,29 @@ describe("TownMap", () => {
       expect(top).toBeGreaterThan(0);
       expect(top).toBeLessThan(100);
     }
+  });
+
+  it("pokazuje zdarzenie na mapie: awaria gasi światła, urodziny zaznaczają klub", () => {
+    const world = { ...createWorld(), tick: 30 };
+    const { rerender } = render(<TownMap world={world} selectedId={null} onSelect={() => {}} />);
+    expect(screen.queryByTestId("event-layer")).toBeNull();
+    rerender(<TownMap world={{ ...world, event: { kind: "outage", startedAt: 30, endsAt: 36, hostId: null } }} selectedId={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("event-layer")).toHaveAttribute("data-event", "outage");
+    rerender(<TownMap world={{ ...world, event: { kind: "birthday", startedAt: 30, endsAt: 39, hostId: "sato" } }} selectedId={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("event-layer")).toHaveAttribute("data-event", "birthday");
+    expect(screen.getByText("Party")).toBeInTheDocument();
+  });
+
+  it("dymek kłótni ma czerwony piorun, a rozmowa przyjaciół serce", () => {
+    const world = createWorld();
+    const agents = world.agents.map((a) => {
+      if (a.id === "sato") return { ...a, speech: "Stop it!", talk: { with: "kral" as const, tone: "quarrel" as const } };
+      if (a.id === "mendez") return { ...a, speech: "Hi!", talk: { with: "sato" as const, tone: "warm" as const } };
+      return a;
+    });
+    const { container } = render(<TownMap world={{ ...world, agents }} selectedId={null} onSelect={() => {}} />);
+    expect(container.querySelector('[data-tone="quarrel"] [data-icon="bolt"]')).not.toBeNull();
+    expect(container.querySelector('[data-tone="warm"] [data-icon="heart"]')).not.toBeNull();
+    expect(screen.getByText("(quarrel)")).toBeInTheDocument();
   });
 });

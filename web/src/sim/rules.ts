@@ -1,6 +1,8 @@
+import { eventPlan, type EventPlan } from "./events";
 import { IRIS_THOUGHTS, THOUGHTS } from "./lines";
+import { plannedVisit } from "./mind";
 import { pick } from "./random";
-import { isWorkTime, LEISURE, phaseFor } from "./schedule";
+import { isWorkTime, leisureOf, phaseFor } from "./schedule";
 import { findPath } from "./station";
 import type { Agent, Decision, GoalKind, RoomId, Rng, World } from "./types";
 
@@ -11,7 +13,8 @@ import type { Agent, Decision, GoalKind, RoomId, Rng, World } from "./types";
 // 1. trwające jedzenie/sen nie są przerywane bez powodu,
 // 2. cel od AI obowiązuje kilka ticków (chyba że coś jest pilne),
 // 3. pilne potrzeby (bardzo zmęczony / bardzo głodny),
-// 4. plan dnia: noc = sen, posiłek = stołówka, praca = stanowisko, wieczór = ulubione miejsce albo towarzystwo.
+// 4. zdarzenie losowe (awaria, burza meteorytowa, urodziny) zmienia plan dnia,
+// 5. plan dnia: noc = sen, posiłek = stołówka, praca = stanowisko, wieczór = ulubione miejsce albo towarzystwo.
 
 export const SLEEP_AT = 85;
 export const EAT_AT = 70;
@@ -40,6 +43,13 @@ function decision(agent: Agent, goal: GoalKind, room: RoomId, rng: Rng): Decisio
     return { goal, room: target, thought: agent.thought, source: "rules" };
   }
   return { goal, room: target, thought: thoughtFor(agent, goal, rng), source: "rules" };
+}
+
+/** Decyzja wynikająca ze zdarzenia. Tak jak wyżej: ta sama myśl, dopóki cel się nie zmienia. */
+function fromEvent(agent: Agent, plan: EventPlan): Decision {
+  const room = roomForGoal(agent, plan.goal, plan.room);
+  const same = agent.goal === plan.goal && agent.targetRoom === room && agent.source === "rules";
+  return { goal: plan.goal, room, thought: same ? agent.thought : plan.thought, source: "rules" };
 }
 
 /**
@@ -79,8 +89,14 @@ export function decideByRules(agent: Agent, world: World, rng: Rng): Decision {
     // 3. Pilne potrzeby wygrywają z planem dnia.
     if (agent.fatigue >= SLEEP_AT) return decision(agent, "sleep", "habitat", rng);
     if (agent.hunger >= EAT_AT) return decision(agent, "eat", "canteen", rng);
+  }
 
-    // 4. Plan dnia.
+  // 4. Zdarzenie losowe ma pierwszeństwo przed zwykłym planem dnia.
+  const plan = eventPlan(agent, world.event, world.tick);
+  if (plan) return fromEvent(agent, plan);
+
+  if (agent.organic) {
+    // 5. Plan dnia.
     if (phase === "night") return decision(agent, "sleep", "habitat", rng);
     if (phase === "morning") return { goal: "wander", room: "habitat", thought: "Morning. Coffee first, then the world.", source: "rules" };
   }
@@ -93,10 +109,14 @@ export function decideByRules(agent: Agent, world: World, rng: Rng): Decision {
     return decision(agent, "chat", "canteen", rng);
   }
 
+  // Wieczór z planem: umówiona wizyta u przyjaciela (np. żeby opowiedzieć mu plotkę). Działa tylko z umysłami.
+  const visit = world.minds ? plannedVisit(world, agent) : null;
+  if (visit) return { goal: "chat", room: visit.room, thought: visit.thought, source: "rules" };
+
   // Wieczór (albo przerwa): samotny szuka towarzystwa, reszta idzie w ulubione miejsce.
   if (agent.mood < LONELY_AT) {
     const room = nearestCompanionRoom(agent, world);
     if (room) return decision(agent, "chat", room, rng);
   }
-  return decision(agent, "wander", LEISURE[agent.id], rng);
+  return decision(agent, "wander", leisureOf(agent), rng);
 }

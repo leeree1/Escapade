@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toThinkRequest } from "@/sim/brain";
 import { ROOM_IDS } from "@/sim/station";
-import type { AgentId, Decision, World } from "@/sim/types";
+import type { CrewId, Decision, World } from "@/sim/types";
 
 // Wywołania terminala agenta z przeglądarki (serwer uruchamia lokalne Claude Code CLI).
 
@@ -50,7 +50,7 @@ export interface TerminalReply {
 }
 
 export async function sendToAgent(
-  input: { agentId: AgentId; message: string; sessionId?: string; world: World; token: string },
+  input: { agentId: CrewId; message: string; sessionId?: string; world: World; token: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<TerminalReply> {
   let response: Response;

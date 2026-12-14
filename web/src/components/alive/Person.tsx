@@ -133,7 +133,40 @@ function Feature({ look }: { look: Look }) {
           <P x={7} y={3} w={1} h={2} c={look.accent} />
         </>
       );
+    // Fryzury z kreatora postaci. Włosy z tyłu głowy są po lewej (ludzik patrzy w prawo).
+    case "long":
+      return (
+        <>
+          <P x={2} y={3} w={1} h={5} c={look.hair} />
+          <P x={1} y={2} w={1} h={5} c={look.hair} />
+        </>
+      );
+    case "ponytail":
+      return (
+        <>
+          <P x={1} y={2} w={1} h={2} c={look.hair} />
+          <P x={0} y={3} w={1} h={4} c={look.hair} />
+          <P x={1} y={2} w={1} h={1} c={look.accent} />
+        </>
+      );
+    case "spiky":
+      return (
+        <>
+          <P x={2} y={0} w={1} h={1} c={look.hair} />
+          <P x={4} y={0} w={1} h={1} c={look.hair} />
+          <P x={6} y={0} w={1} h={1} c={look.hair} />
+        </>
+      );
+    case "curly":
+      return (
+        <>
+          <P x={1} y={0} w={8} h={2} c={look.hair} />
+          <P x={1} y={2} w={2} h={4} c={look.hair} />
+          <P x={7} y={1} w={2} h={2} c={look.hair} />
+        </>
+      );
     default:
+      // "short" i inne: same włosy bazowe.
       return null;
   }
 }

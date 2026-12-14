@@ -1,23 +1,38 @@
 "use client";
 
-import { Cpu, Brain as BrainIcon, Pause, Play, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getTerminalStatus, sendToAgent, type TerminalStatus } from "@/lib/agentTerminalApi";
 import { cn } from "@/lib/cn";
 import { type Brain, BrainUnavailableError, detectBrain, THINK_EVERY_TICKS } from "@/sim/brain";
-import { tick } from "@/sim/engine";
+import { buyItem } from "@/sim/career";
+import { PLAYER_ID } from "@/sim/character";
+import { stepGame } from "@/sim/game";
+import { cancelTask, queueTask, type TaskInput } from "@/sim/player";
+import { EVENT_TITLE, isActive } from "@/sim/events";
+import { getBond } from "@/sim/relations";
 import { createRng } from "@/sim/random";
 import { createWorld, stationClock } from "@/sim/station";
-import type { AgentId, Decision, World } from "@/sim/types";
-import { AgentInspector } from "./AgentInspector";
+import { addMinds } from "@/sim/mind";
+import { applyMindResult, nextMindJob } from "@/sim/mindJobs";
+import { askMind } from "@/lib/mindApi";
+import type { AgentId, CrewId, Decision, ItemId, RoomId, SocialAct, World } from "@/sim/types";
 import { AgentTerminal, type TerminalLine } from "./AgentTerminal";
-import { GOAL_LABEL } from "./labels";
+import { InteractBar } from "./InteractBar";
+import { EVENT_ICON, GOAL_LABEL } from "./labels";
+import { PixelIcon } from "./PixelIcon";
+import { MindPanel } from "./MindPanel";
+import { PlayerPanel } from "./PlayerPanel";
+import { ResidentList } from "./ResidentList";
 import { StationLog } from "./StationLog";
-import { TownMap } from "./TownMap";
+import { TownView } from "./TownView";
 
 /** Jeden tick przy prędkości 1x (w ms). */
 export const BASE_TICK_MS = 4000;
 const SPEEDS = [1, 2, 4] as const;
+/** Najmniejsza przerwa między pytaniami do Claude o umysły (plan, refleksja, dialog). CLI odpowiada kilka sekund. */
+export const MIND_GAP_MS = 6000;
+/** Po tylu błędach z rzędu umysły wracają na same reguły. */
+const MIND_MAX_ERRORS = 3;
 
 export interface TerminalServices {
   getStatus: typeof getTerminalStatus;
@@ -40,6 +55,10 @@ interface StationAliveProps {
   terminal?: TerminalServices;
   initialWorld?: World;
   seed?: number;
+  /** Wołane po każdej zmianie świata (gra zapisuje wtedy stan w localStorage). */
+  onWorldChange?: (world: World) => void;
+  /** Przycisk "New game" w nagłówku (tylko w grze z postacią gracza). */
+  onNewGame?: () => void;
 }
 
 /**
@@ -47,13 +66,20 @@ interface StationAliveProps {
  * Logika jest w czystych funkcjach (src/sim), a ten komponent robi tylko trzy rzeczy:
  * odpala tick co kilka sekund, czasem pyta mózg AI i rysuje wynik.
  */
-export function StationAlive({ brain: brainProp, terminal = defaultTerminal, initialWorld, seed = 442 }: StationAliveProps) {
-  const [world, setWorld] = useState<World>(() => initialWorld ?? createWorld());
+export function StationAlive({ brain: brainProp, terminal = defaultTerminal, initialWorld, seed = 442, onWorldChange, onNewGame }: StationAliveProps) {
+  const [world, setWorld] = useState<World>(() => initialWorld ?? addMinds(createWorld()));
+  const [confirmReset, setConfirmReset] = useState(false);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [selectedId, setSelectedId] = useState<AgentId | null>(null);
   const [brain, setBrain] = useState<Brain | null>(brainProp ?? null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Umysły: "rules" = za darmo i zawsze; "claude" = czasem plan/refleksja/dialog przez lokalne Claude CLI.
+  const [mindMode, setMindMode] = useState<"rules" | "claude">("rules");
+  const mindDone = useRef(new Set<string>());
+  const mindBusy = useRef(false);
+  const mindLast = useRef(0);
+  const mindErrors = useRef(0);
   const [terminalStatus, setTerminalStatus] = useState<TerminalStatus | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [histories, setHistories] = useState<Partial<Record<AgentId, TerminalLine[]>>>({});
@@ -63,6 +89,31 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
   useEffect(() => {
     worldRef.current = world;
   }, [world]);
+
+  // Zapis gry: rodzic dostaje każdy nowy świat (ref, żeby nowa funkcja z rodzica nie restartowała efektu).
+  const onWorldChangeRef = useRef(onWorldChange);
+  useEffect(() => {
+    onWorldChangeRef.current = onWorldChange;
+  }, [onWorldChange]);
+  useEffect(() => {
+    onWorldChangeRef.current?.(world);
+  }, [world]);
+
+  // Klawiatura: spacja = pauza, 1/2/3 = prędkość x1/x2/x4. Nie przechwytujemy pisania w polach tekstowych.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, button, [contenteditable]")) return;
+      if (event.key === " ") {
+        event.preventDefault();
+        setRunning((r) => !r);
+      }
+      const speedIndex = ["1", "2", "3"].indexOf(event.key);
+      if (speedIndex >= 0) setSpeed(SPEEDS[speedIndex]);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Rzeczy, które nie są widokiem: ziarno losowości, decyzje AI czekające na następny tick, licznik kolejki.
   const rng = useRef(createRng(seed));
@@ -99,7 +150,7 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
     const id = window.setInterval(() => {
       const overrides = pending.current;
       pending.current = {};
-      setWorld((current) => tick(current, overrides, rng.current));
+      setWorld((current) => stepGame(current, overrides, rng.current));
     }, BASE_TICK_MS / speed);
     return () => window.clearInterval(id);
   }, [running, speed]);
@@ -107,7 +158,9 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
   // 3. Co kilka ticków jeden agent (po kolei) pyta mózg AI. Wynik zadziała w następnym ticku.
   useEffect(() => {
     if (!brain || brain.mode !== "ai" || world.tick === 0 || world.tick % THINK_EVERY_TICKS !== 0 || thinking.current) return;
-    const agentId = world.agents[nextThinker.current % world.agents.length].id;
+    // Pyta tylko załogę: postać gracza prowadzi gracz (kolejka) albo jej własne reguły.
+    const crew = world.agents.filter((a): a is typeof a & { id: CrewId } => a.id !== PLAYER_ID);
+    const agentId = crew[nextThinker.current % crew.length].id;
     nextThinker.current += 1;
     thinking.current = true;
     brain
@@ -124,17 +177,64 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
       });
   }, [brain, world]);
 
-  function addLines(agentId: AgentId, ...lines: TerminalLine[]) {
+  // 4. Umysły przez Claude (tylko gdy gracz włączy): jedno zadanie naraz, nie częściej niż co MIND_GAP_MS,
+  //    każde najwyżej raz (klucz w mindDone). Wynik to czysty reducer; błąd = zostają wyniki reguł.
+  useEffect(() => {
+    const token = terminalStatus?.available ? terminalStatus.token : null;
+    if (mindMode !== "claude" || !token || mindBusy.current || Date.now() - mindLast.current < MIND_GAP_MS) return;
+    const job = nextMindJob(world, mindDone.current);
+    if (!job) return;
+    mindDone.current.add(job.key);
+    mindBusy.current = true;
+    mindLast.current = Date.now();
+    askMind(job.request, token)
+      .then((result) => {
+        mindErrors.current = 0;
+        setWorld((current) => applyMindResult(current, job, result));
+      })
+      .catch((error: unknown) => {
+        mindErrors.current += 1;
+        if (mindErrors.current >= MIND_MAX_ERRORS) {
+          setMindMode("rules");
+          setNotice(`Claude minds paused: ${error instanceof Error ? error.message : "error"}. Minds run on rules.`);
+        }
+      })
+      .finally(() => {
+        mindBusy.current = false;
+      });
+  }, [world, mindMode, terminalStatus]);
+
+  function addLines(agentId: CrewId, ...lines: TerminalLine[]) {
     setHistories((current) => ({ ...current, [agentId]: [...(current[agentId] ?? welcome(terminalStatus)), ...lines] }));
   }
 
   function selectAgent(id: AgentId) {
+    // Klik we własną postać niczego nie otwiera: jej panel jest zawsze widoczny.
+    if (id === PLAYER_ID) {
+      setSelectedId(null);
+      return;
+    }
     setSelectedId(id);
-    setTerminalOpen(true);
+    // W grze z postacią gracza najpierw interakcje, a terminal (rozmowa przez Claude) na życzenie.
+    // Najpierw umysł mieszkańca, a terminal (rozmowa przez Claude) na życzenie.
+    setTerminalOpen(false);
+  }
+
+  // Polecenia gracza to czyste reducery z sim/: tu tylko podmieniamy stan.
+  const queue = (task: TaskInput) => setWorld((current) => queueTask(current, task));
+  const cancel = (index: number) => setWorld((current) => cancelTask(current, index));
+  const goTo = (room: RoomId) => queue({ kind: "go", room });
+  const interact = (act: SocialAct, with_: CrewId) => queue({ kind: "social", act, with: with_ });
+  function buy(item: ItemId) {
+    setWorld((current) => {
+      if (!current.player) return current;
+      const result = buyItem(current.player, item);
+      return result.ok ? { ...current, player: result.player } : current;
+    });
   }
 
   // Wiadomość z terminala: Claude odpowiada w roli agenta, a jego decyzja zadziała w następnym ticku.
-  async function sendFromTerminal(agentId: AgentId, message: string) {
+  async function sendFromTerminal(agentId: CrewId, message: string) {
     addLines(agentId, { kind: "input", text: message });
     if (!terminalStatus?.available) {
       addLines(agentId, { kind: "error", text: terminalStatus?.message ?? "The terminal is not ready yet." });
@@ -153,63 +253,119 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
     }
   }
 
-  const selected = world.agents.find((a) => a.id === selectedId) ?? null;
+  const selected = world.agents.find((a): a is typeof a & { id: CrewId } => a.id === selectedId && a.id !== PLAYER_ID) ?? null;
+  const hasPlayer = world.player !== null;
+  const event = isActive(world.event, world.tick) ? world.event : null;
   const aiMode = brain?.mode === "ai";
+
+  // Stan "mózgu" i terminala jako diody HUD: kolor mówi "działa / nie działa", tekst mówi co.
+  const brainLed = brain === null ? "text-dim" : aiMode ? "text-accent" : "text-ok";
+  const brainText = brain === null ? "Brain: checking…" : aiMode ? "Brain: AI + rules" : "Brain: rules (free)";
 
   return (
     <div className="flex min-h-screen items-center justify-center p-3 sm:p-6">
-      <div className="game-frame w-full max-w-6xl overflow-hidden rounded-3xl">
-        <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-neon/20 px-4 py-3">
-          <div>
-            <h1 className="neon-text font-heading text-lg leading-tight text-star">Station Alive</h1>
-            <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-dim">Kepler Town</p>
+      <div className="hud-panel w-full max-w-[1500px] overflow-hidden">
+        {/* Pasek HUD: po lewej identyfikacja i zegar (najważniejsza liczba w grze), w środku stan systemów, po prawej sterowanie. */}
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line px-4 py-3">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="font-display text-base leading-none text-star">Station Alive</h1>
+            <p className="hud-label">Kepler Town · Deck 1</p>
           </div>
-          <p className="font-mono text-sm text-neon" aria-label="Station time">
-            {stationClock(world.tick)}
-          </p>
-          <p
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider",
-              aiMode ? "border-plasma/60 text-plasma" : "border-neon/50 text-neon",
+          <div className="flex flex-col gap-1.5 border-l border-line pl-4">
+            <p className="font-display text-base leading-none text-accent tabular-nums" aria-label="Station time">
+              {stationClock(world.tick)}
+            </p>
+            <p className="hud-label">Station time</p>
+          </div>
+
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-wide text-dim">
+            <li className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className={cn("led", brainLed)} />
+              {brainText}
+            </li>
+            {/* Umysły przez Claude: przełącznik widać tylko, gdy lokalne CLI działa. */}
+            {terminalStatus?.available && terminalStatus.cli?.ok && (
+              <li>
+                <button
+                  type="button"
+                  aria-pressed={mindMode === "claude"}
+                  onClick={() => setMindMode((m) => (m === "claude" ? "rules" : "claude"))}
+                  className={cn("press inline-flex items-center gap-2 rounded-hud border px-2 py-1", mindMode === "claude" ? "border-accent text-accent" : "border-line text-dim hover:text-star")}
+                >
+                  <PixelIcon name="chip" />
+                  Minds: {mindMode === "claude" ? "Claude + rules" : "rules"}
+                </button>
+              </li>
             )}
-          >
-            {aiMode ? <Cpu aria-hidden="true" size={12} /> : <BrainIcon aria-hidden="true" size={12} />}
-            {brain === null ? "Brain: checking…" : aiMode ? "Brain: AI + rules" : "Brain: rules (free)"}
-          </p>
-          {terminalStatus?.available &&
-            (terminalStatus.cli && !terminalStatus.cli.ok ? (
-              // CLI nie działa: czerwony znaczek, a w dymku (title) dokładny powód.
-              <p
-                title={terminalStatus.cli.reason}
-                className="inline-flex items-center gap-1.5 rounded-full border border-alert/60 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-alert"
-              >
-                <SquareTerminal aria-hidden="true" size={12} />
-                Check Claude CLI
-              </p>
-            ) : (
-              <p className="inline-flex items-center gap-1.5 rounded-full border border-ok/60 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-ok">
-                <SquareTerminal aria-hidden="true" size={12} />
-                Claude CLI {terminalStatus.cli?.ok ? `${terminalStatus.cli.version} ` : ""}ready
-              </p>
-            ))}
+            {/* Trwające zdarzenie: awarie na czerwono (alarm), urodziny w kolorze akcentu. */}
+            {event && (
+              <li role="status" className={cn("inline-flex items-center gap-2", event.kind === "birthday" ? "text-accent" : "text-alert")}>
+                <PixelIcon name={EVENT_ICON[event.kind]} />
+                {EVENT_TITLE[event.kind]} · {(event.endsAt - world.tick) * 10} min left
+              </li>
+            )}
+            {terminalStatus?.available && (
+              <li className="inline-flex items-center gap-2">
+                {terminalStatus.cli && !terminalStatus.cli.ok ? (
+                  // CLI nie działa: czerwona dioda, a w dymku (title) dokładny powód.
+                  <>
+                    <span aria-hidden="true" className="led text-alert" />
+                    <span title={terminalStatus.cli.reason} className="text-alert">
+                      Check Claude CLI
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden="true" className="led text-ok" />
+                    Claude CLI {terminalStatus.cli?.ok ? `${terminalStatus.cli.version} ` : ""}ready
+                  </>
+                )}
+              </li>
+            )}
+          </ul>
 
           <div className="ml-auto flex items-center gap-2">
+            {onNewGame &&
+              (confirmReset ? (
+                // Dwa kroki zamiast okna confirm(): reset kasuje zapis, więc pytamy, ale bez wyskakującego okna przeglądarki.
+                <span className="flex items-center gap-1.5 font-mono text-xs text-dim">
+                  Start over?
+                  <button type="button" onClick={onNewGame} className="press h-8 rounded-hud border border-alert/60 px-2 text-alert hover:bg-alert/10">
+                    Yes, new game
+                  </button>
+                  <button type="button" onClick={() => setConfirmReset(false)} className="press h-8 rounded-hud border border-line px-2 text-star hover:bg-raised">
+                    Keep playing
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="press h-8 rounded-hud border border-line px-2.5 font-mono text-xs text-dim hover:border-line-strong hover:text-star"
+                >
+                  New game
+                </button>
+              ))}
+            {/* Jedyny przycisk w kolorze akcentu: główna akcja na ekranie. */}
             <button
               type="button"
               onClick={() => setRunning((r) => !r)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-neon px-3 py-1.5 text-sm font-semibold text-void hover:bg-neon-strong"
+              className="press inline-flex h-8 w-24 items-center justify-center gap-2 rounded-hud bg-accent text-sm font-semibold text-void hover:bg-accent-strong"
             >
-              {running ? <Pause aria-hidden="true" size={14} /> : <Play aria-hidden="true" size={14} />}
+              <PixelIcon name={running ? "pause" : "play"} />
               {running ? "Pause" : "Play"}
             </button>
-            <div role="group" aria-label="Speed" className="flex overflow-hidden rounded-lg border border-line">
+            <div role="group" aria-label="Speed" className="flex h-8 overflow-hidden rounded-hud border border-line">
               {SPEEDS.map((value) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={speed === value}
                   onClick={() => setSpeed(value)}
-                  className={cn("px-2.5 py-1.5 font-mono text-xs", speed === value ? "bg-raised text-neon" : "text-dim hover:text-star")}
+                  className={cn(
+                    "press w-9 border-l border-line font-mono text-xs tabular-nums first:border-l-0",
+                    speed === value ? "bg-raised text-accent" : "text-dim hover:bg-raised/60 hover:text-star",
+                  )}
                 >
                   {value}x
                 </button>
@@ -218,46 +374,85 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
           </div>
         </header>
 
-        <div className="relative">
-          <TownMap world={world} selectedId={selectedId} onSelect={selectAgent} running={running} tickMs={BASE_TICK_MS / speed} />
-          {!selected && (
-            <p className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-void/80 px-3 py-1 text-xs text-dim">
-              Click a resident to read their thoughts and talk to them.
-            </p>
-          )}
-        </div>
-
-        {/* Pod mapą: "głowa" wybranego mieszkańca i jego terminal obok siebie, żeby nie zasłaniać miasteczka. */}
-        {selected && (
-          <div className="grid gap-3 border-t border-neon/20 p-3 lg:grid-cols-[300px_minmax(0,1fr)]">
-            <AgentInspector agent={selected} onClose={() => setSelectedId(null)} />
-            {terminalOpen ? (
-              <AgentTerminal
-                agent={selected}
-                lines={histories[selected.id] ?? welcome(terminalStatus)}
-                onSend={(message) => sendFromTerminal(selected.id, message)}
-                onClose={() => setTerminalOpen(false)}
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setTerminalOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 self-start rounded-xl border border-ok/50 bg-void/90 px-3 py-2 font-mono text-xs text-ok hover:bg-raised"
-              >
-                <SquareTerminal aria-hidden="true" size={14} />
-                Open terminal
-              </button>
+        {/* Mapa to bohater ekranu. Obok niej: lista mieszkańców albo umysł wybranej osoby (przewijany, nie rozpycha mapy). */}
+        <div className="grid xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="relative">
+            <TownView
+              world={world}
+              selectedId={selectedId}
+              onSelect={selectAgent}
+              running={running}
+              tickMs={BASE_TICK_MS / speed}
+              onRoomClick={hasPlayer ? goTo : undefined}
+            />
+            {!selected && (
+              <p className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-hud border border-line bg-void/90 px-3 py-1.5 font-mono text-xs text-dim">
+                {hasPlayer ? "Click a room to walk there. Click a resident to read their mind." : "Click a resident to read their mind."}
+              </p>
             )}
           </div>
-        )}
+          <aside aria-label="Side panel" className="relative border-t border-line bg-void/40 xl:border-l xl:border-t-0">
+            <div className="flex flex-col gap-3 xl:absolute xl:inset-0 xl:overflow-y-auto">
+              {selected ? (
+                <div className="flex flex-col gap-3 p-3">
+                  <MindPanel
+                    world={world}
+                    agent={selected}
+                    onClose={() => setSelectedId(null)}
+                    actions={
+                      <div className="flex flex-col gap-2">
+                        {hasPlayer && (
+                          <InteractBar
+                            target={selected}
+                            bond={getBond(world.bonds, PLAYER_ID, selected.id)}
+                            onAct={(act) => interact(act, selected.id)}
+                            disabled={(world.player?.queue.length ?? 0) >= 5}
+                          />
+                        )}
+                        {!terminalOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setTerminalOpen(true)}
+                            className="press inline-flex h-8 items-center justify-center gap-2 rounded-hud border border-line bg-hull px-3 font-mono text-xs text-star hover:border-line-strong hover:bg-raised"
+                          >
+                            <PixelIcon name="terminal" className="text-accent" />
+                            Talk through the terminal
+                          </button>
+                        )}
+                      </div>
+                    }
+                  />
+                  {terminalOpen && (
+                    <AgentTerminal
+                      agent={selected}
+                      lines={histories[selected.id] ?? welcome(terminalStatus)}
+                      onSend={(message) => sendFromTerminal(selected.id, message)}
+                      onClose={() => setTerminalOpen(false)}
+                    />
+                  )}
+                </div>
+              ) : (
+                <ResidentList world={world} onSelect={selectAgent} />
+              )}
+            </div>
+          </aside>
+        </div>
+
+        {/* Pod mapą: na żywo, co się dzieje w miasteczku, i (w grze z postacią) panel gracza. */}
+        <div className={cn("grid gap-4 border-t border-line", hasPlayer && "lg:grid-cols-[minmax(0,1fr)_380px]")}>
+          <StationLog entries={world.log} limit={12} />
+          {hasPlayer && (
+            <div className="p-3 lg:border-l lg:border-line">
+              <PlayerPanel world={world} onQueue={queue} onCancel={cancel} onBuy={buy} />
+            </div>
+          )}
+        </div>
         {notice && (
-          <p role="status" className="border-t border-warn/40 bg-warn/10 px-4 py-2 text-xs text-warn">
+          <p role="status" className="flex items-center gap-2 border-t border-line bg-warn/10 px-4 py-2 font-mono text-xs text-warn">
+            <span aria-hidden="true" className="led" />
             {notice}
           </p>
         )}
-        <div className="border-t border-neon/20">
-          <StationLog entries={world.log} />
-        </div>
       </div>
     </div>
   );

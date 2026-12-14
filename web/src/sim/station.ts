@@ -1,4 +1,5 @@
-import type { Agent, AgentId, Room, RoomId, World } from "./types";
+import { INITIAL_BONDS } from "./relations";
+import type { Agent, AgentId, CrewId, Room, RoomId, World } from "./types";
 
 // Plan miasteczka Kepler Town: siatka 64 x 40 kafelków (jak w grach pixel-art).
 // Na górze rząd domów z pokojami, pośrodku ścieżka, na dole drugi rząd i park.
@@ -96,7 +97,7 @@ export function stationClock(tick: number): string {
   return `${hh}:${mm}`;
 }
 
-type AgentSeed = Pick<Agent, "id" | "name" | "role" | "persona" | "look" | "workRoom" | "organic" | "room" | "mood" | "fatigue" | "hunger">;
+type AgentSeed = { id: CrewId } & Pick<Agent, "name" | "role" | "persona" | "look" | "workRoom" | "organic" | "room" | "mood" | "fatigue" | "hunger">;
 
 // Mieszkańcy. Każdy ma swoje miejsce pracy, charakter i wygląd (kolory + znak rozpoznawczy).
 export const CREW: readonly AgentSeed[] = [
@@ -204,9 +205,115 @@ export const CREW: readonly AgentSeed[] = [
     fatigue: 35,
     hunger: 35,
   },
+  // Druga ósemka: dzięki nim w każdym miejscu pracy są co najmniej dwie osoby, więc jest z kim pogadać i plotkować.
+  {
+    id: "rivera",
+    name: "Dani Rivera",
+    role: "Mechanic",
+    persona: "Fast-talking, impatient mechanic and Kral's apprentice. Fixes things before anyone asks. Works in Life Support.",
+    look: { suit: "#c0582c", trousers: "#3b2318", skin: "#a8714c", hair: "#2a1a12", accent: "#ffcf5c", feature: "spiky" },
+    workRoom: "lifesupport",
+    organic: true,
+    room: "habitat",
+    mood: 55,
+    fatigue: 30,
+    hunger: 45,
+  },
+  {
+    id: "novak",
+    name: "Ana Novak",
+    role: "Nurse",
+    persona: "Tidy, upbeat nurse who keeps a list of everyone's allergies. Works in the Clinic with Dr. Sato.",
+    look: { suit: "#e9f3f2", trousers: "#2d5f7a", skin: "#f1d3bd", hair: "#8a5a2b", accent: "#7fd6ff", feature: "ponytail" },
+    workRoom: "clinic",
+    organic: true,
+    room: "habitat",
+    mood: 60,
+    fatigue: 25,
+    hunger: 40,
+  },
+  {
+    id: "adeyemi",
+    name: "Femi Adeyemi",
+    role: "Navigator",
+    persona: "Quiet, precise navigator who watches the stars and the long-range radio. Works in the Command Room.",
+    look: { suit: "#33415e", trousers: "#1b2235", skin: "#4a2e1f", hair: "#0d0a08", accent: "#9fb7ff", feature: "short" },
+    workRoom: "tower",
+    organic: true,
+    room: "habitat",
+    mood: 55,
+    fatigue: 25,
+    hunger: 35,
+  },
+  {
+    id: "lindqvist",
+    name: "Elsa Lindqvist",
+    role: "Hydroponics tech",
+    persona: "Dreamy, artistic hydroponics tech. Grows glowing moss and argues with Mendez about fertiliser. Works in the Greenhouse.",
+    look: { suit: "#5b8f7a", trousers: "#2c4a3e", skin: "#f4dcc8", hair: "#e8d08a", accent: "#c6f7a0", feature: "long" },
+    workRoom: "greenhouse",
+    organic: true,
+    room: "habitat",
+    mood: 55,
+    fatigue: 30,
+    hunger: 40,
+  },
+  {
+    id: "petrov",
+    name: "Ivan Petrov",
+    role: "Cargo handler",
+    persona: "Loud, strong and proud cargo handler. Knows every crate in the Hangar and grumbles about pilots.",
+    look: { suit: "#6d7a3a", trousers: "#363d1d", skin: "#e8c4a6", hair: "#4a3420", accent: "#ffa94d", feature: "spiky" },
+    workRoom: "hangar",
+    organic: true,
+    room: "habitat",
+    mood: 50,
+    fatigue: 30,
+    hunger: 55,
+  },
+  {
+    id: "chen",
+    name: "Mei Chen",
+    role: "Baker",
+    persona: "Early-rising, cheerful baker. Her bread smell wakes up the whole town. Works in the Canteen with Tanaka.",
+    look: { suit: "#f3e3c3", trousers: "#8a5a3a", skin: "#f2d6b8", hair: "#16100e", accent: "#ffd27f", feature: "curly" },
+    workRoom: "canteen",
+    organic: true,
+    room: "habitat",
+    mood: 65,
+    fatigue: 20,
+    hunger: 30,
+  },
+  {
+    id: "reyes",
+    name: "Lena Reyes",
+    role: "Barista",
+    persona: "Friendly night-owl barista at the Nebula Lounge. Remembers everyone's order and everyone's secrets.",
+    look: { suit: "#8f3f6b", trousers: "#3d1a2e", skin: "#c98f68", hair: "#3a1f14", accent: "#ff9ccf", feature: "long" },
+    workRoom: "lounge",
+    organic: true,
+    room: "habitat",
+    mood: 65,
+    fatigue: 35,
+    hunger: 35,
+  },
+  {
+    id: "moreau",
+    name: "Luc Moreau",
+    role: "Park keeper",
+    persona: "Gentle old park keeper who has lived on the station longest. Tends Star Park and tells long stories.",
+    look: { suit: "#4f6b3a", trousers: "#2b3a20", skin: "#e6c3a3", hair: "#d8d8d8", accent: "#b8e986", feature: "short" },
+    workRoom: "plaza",
+    organic: true,
+    room: "habitat",
+    mood: 70,
+    fatigue: 30,
+    hunger: 35,
+  },
 ];
 
-export const AGENT_IDS = CREW.map((a) => a.id) as [AgentId, ...AgentId[]];
+/** Id samej załogi (bez gracza): tylko ich może prowadzić AI i terminal. */
+export const AGENT_IDS = CREW.map((a) => a.id) as [CrewId, ...CrewId[]];
 
 export function createWorld(): World {
   return {
@@ -225,10 +332,15 @@ export function createWorld(): World {
         lockedUntil: 0,
         memory: [],
         speech: null,
+        talk: null,
       };
     }),
     log: [{ id: 0, tick: 0, text: "06:00 Good morning, Kepler Town!" }],
     nextLogId: 1,
+    event: null,
+    calmUntil: 0,
+    bonds: { ...INITIAL_BONDS },
+    player: null,
   };
 }
 
@@ -236,4 +348,15 @@ export function getAgent(world: World, id: AgentId): Agent {
   const agent = world.agents.find((a) => a.id === id);
   if (!agent) throw new Error(`Unknown agent: ${id}`);
   return agent;
+}
+
+/**
+ * Zapis sprzed powiększenia miasteczka ma tylko 8 osób z załogi: brakujących mieszkańców dokładamy tak,
+ * jakby właśnie zaczynali dzień (bez zmiany reszty świata). Kolejność: załoga jak w CREW, gracz na końcu.
+ */
+export function withFullCrew(world: World): World {
+  const have = new Set(world.agents.map((a) => a.id));
+  if (CREW.every((c) => have.has(c.id))) return world;
+  const fresh = createWorld().agents.map((a) => world.agents.find((b) => b.id === a.id) ?? { ...a, action: "idle" as const, goal: "wander" as const, thought: "New day in Kepler Town." });
+  return { ...world, agents: [...fresh, ...world.agents.filter((a) => a.id === "player")] };
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { personaBrief } from "@/sim/personas";
 import { AGENT_IDS, CREW, ROOM_IDS } from "@/sim/station";
-import type { AgentId, Decision } from "@/sim/types";
+import type { CrewId, Decision } from "@/sim/types";
 
 // Opcjonalny "mózg" AI dla trybu Station Alive. Działa TYLKO na serwerze,
 // klucz API (ten sam GEMINI_API_KEY co w grze) nigdy nie trafia do przeglądarki.
@@ -65,7 +66,7 @@ const envelopeSchema = z.object({
 });
 
 /** Opis postaci do promptu: imię, rola i charakter (te same dane, z których rysujemy ludzika). */
-export function personaOf(id: AgentId): string {
+export function personaOf(id: CrewId): string {
   const agent = CREW.find((a) => a.id === id)!;
   return `${agent.name}, ${agent.role.toLowerCase()} in Kepler Town, a small colony on a space station. ${agent.persona}`;
 }
@@ -91,7 +92,7 @@ export function describeStation(input: ThinkRequest): string {
 }
 
 export function buildAgentPrompt(input: ThinkRequest): string {
-  return [`YOU ARE: ${personaOf(input.agentId)}`, describeStation(input), "What do you do next?"].join("\n");
+  return [`YOU ARE: ${personaOf(input.agentId)}`, personaBrief(input.agentId), describeStation(input), "What do you do next?"].join("\n");
 }
 
 interface ThinkOptions {

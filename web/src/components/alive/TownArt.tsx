@@ -1,8 +1,10 @@
-import { DOORS, MAP_TILES_H, MAP_TILES_W, ROOMS } from "@/sim/station";
-import type { Room, RoomId } from "@/sim/types";
-import { BED_X, BED_Y, TABLES } from "./walk";
+import { CREW, DOORS, getRoom, MAP_TILES_H, MAP_TILES_W, ROOMS } from "@/sim/station";
+import type { ItemId, Room, RoomId } from "@/sim/types";
+import { BED_ROW_Y, BED_X, PLAYER_BED, TABLES } from "./walk";
 
 // Tło miasteczka w stylu pixel-art: widok z góry na domy bez dachów, trawę i ścieżki.
+// Styl jak w wiosce z GARP (Generative Agents): ciepła trawa, rząd drzew, ubita ścieżka, drewniane ściany,
+// deski, kafle w szachownicę i dywany. Kepler Town to "wioska pod kopułą" stacji.
 // Wszystko to zwykłe prostokąty SVG na siatce kafelków 16 px (shape-rendering="crispEdges" daje ostre "piksele").
 // Rysunek jest czystą dekoracją (aria-hidden); klikalne ludziki leżą w warstwie HTML nad nim.
 
@@ -22,15 +24,15 @@ function px(room: Room) {
 }
 
 const FLOOR: Record<RoomId, string> = {
-  habitat: "url(#panel)",
-  canteen: "url(#warm)",
-  clinic: "url(#mint)",
-  tower: "url(#cream)",
-  greenhouse: "url(#leafy)",
-  hangar: "url(#concrete)",
+  habitat: "url(#redwood)",
+  canteen: "url(#checker)",
+  clinic: "url(#greytile)",
+  tower: "url(#oak)",
+  greenhouse: "url(#soil)",
+  hangar: "url(#stone)",
   plaza: "none",
-  lounge: "url(#carpet)",
-  lifesupport: "url(#metal)",
+  lounge: "url(#redwood)",
+  lifesupport: "url(#greytile)",
 };
 
 const TOP_ROW: RoomId[] = ["habitat", "canteen", "clinic", "tower"];
@@ -39,21 +41,16 @@ export function TownArt() {
   return (
     <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} shapeRendering="crispEdges" className="absolute inset-0 h-full w-full" aria-hidden="true">
       <Patterns />
-      {/* Otwarty kosmos dookoła stacji */}
-      <rect width={VIEW_W} height={VIEW_H} fill="url(#space)" />
-      <rect width={VIEW_W} height={VIEW_H} fill="url(#space2)" transform="translate(5 9)" />
-      <SpaceDecor />
+      {/* Trawa dookoła wioski */}
+      <rect width={VIEW_W} height={VIEW_H} fill="url(#grass)" />
+      <Nature />
 
-      {/* Płyta stacji pod modułami i główny korytarz z neonowymi światłami */}
-      <rect x={TILE} y={2 * TILE} width={VIEW_W - 2 * TILE} height={36 * TILE} fill="#141b30" stroke="#263a63" strokeWidth="2" />
-      <rect x={TILE} y={18 * TILE} width={VIEW_W - 2 * TILE} height={4 * TILE} fill="url(#deck)" />
-      <rect x={TILE} y={18 * TILE} width={VIEW_W - 2 * TILE} height="2" fill="#38e1ff" opacity="0.6" />
-      <rect x={TILE} y={22 * TILE - 2} width={VIEW_W - 2 * TILE} height="2" fill="#ff5fd9" opacity="0.5" />
+      {/* Ubita ścieżka między rzędami domów i dookoła (z ciemniejszym brzegiem, jak w grach RPG) */}
+      <rect x={TILE} y={2 * TILE} width={VIEW_W - 2 * TILE} height={36 * TILE} fill="url(#dirt)" />
+      <rect x={TILE} y={2 * TILE} width={VIEW_W - 2 * TILE} height="3" fill="#8a5428" />
+      <rect x={TILE} y={38 * TILE - 3} width={VIEW_W - 2 * TILE} height="3" fill="#8a5428" />
 
       {ROOMS.map((room) => (room.id === "plaza" ? <Park key={room.id} room={room} /> : <Interior key={room.id} room={room} />))}
-
-      {/* Kopuła kolonii: delikatna szklana krawędź dookoła mapy */}
-      <rect x="2" y="2" width={VIEW_W - 4} height={VIEW_H - 4} rx="24" fill="none" stroke="#7fe3ff" strokeOpacity="0.55" strokeWidth="3" shapeRendering="auto" />
     </svg>
   );
 }
@@ -67,19 +64,44 @@ function Patterns() {
   );
   return (
     <defs>
-      {tile("space", "#070b1a", <><rect x="3" y="4" width="1" height="1" fill="#e8f1ff" /><rect x="12" y="11" width="1" height="1" fill="#8cefff" opacity="0.7" /><rect x="9" y="1" width="1" height="1" fill="#ffd6f5" opacity="0.6" /></>)}
-      {tile("space2", "#070b1a", <><rect x="7" y="9" width="1" height="1" fill="#ffffff" opacity="0.5" /></>)}
-      {tile("deck", "#27324f", <><rect width="16" height="1" fill="#33416a" /><rect x="6" y="7" width="4" height="2" fill="#38e1ff" opacity="0.45" /></>)}
-      {tile("panel", "#3a3f6b", <><rect width="16" height="1" fill="#4a5085" /><rect width="1" height="16" fill="#4a5085" /><rect x="7" y="7" width="2" height="2" fill="#555c96" /></>)}
-      {tile("warm", "#4a3b5e", <><rect y="7" width="16" height="1" fill="#5a4a72" /><rect y="15" width="16" height="1" fill="#5a4a72" /><rect x="5" width="1" height="7" fill="#5a4a72" /><rect x="12" y="8" width="1" height="7" fill="#5a4a72" /></>)}
-      {tile("cream", "#2c3a5e", <><rect width="16" height="1" fill="#3a4b78" /><rect width="1" height="16" fill="#3a4b78" /><rect x="7" y="7" width="2" height="2" fill="#38e1ff" opacity="0.25" /></>)}
-      {tile("mint", "#24464f", <><rect width="16" height="1" fill="#2f5a64" /><rect width="1" height="16" fill="#2f5a64" /><rect x="7" y="7" width="2" height="2" fill="#5cf2b5" opacity="0.3" /></>)}
-      {tile("leafy", "#1f3d34", <><rect width="16" height="1" fill="#2a5044" /><rect width="1" height="16" fill="#2a5044" /></>)}
-      {tile("concrete", "#363d4e", <><rect width="16" height="1" fill="#424a5e" /><rect x="6" y="9" width="2" height="1" fill="#4c5569" /></>)}
-      {tile("carpet", "#3d2560", <><rect x="3" y="3" width="2" height="2" fill="#5a3a88" /><rect x="11" y="11" width="2" height="2" fill="#ff5fd9" opacity="0.35" /></>)}
-      {tile("metal", "#38455e", <><rect width="16" height="1" fill="#4a5875" /><rect width="1" height="16" fill="#4a5875" /><rect x="2" y="2" width="1" height="1" fill="#6b7a99" /><rect x="13" y="13" width="1" height="1" fill="#6b7a99" /></>)}
-      {tile("glassfloor", "#16304a", <><rect width="16" height="1" fill="#1f4466" /><rect width="1" height="16" fill="#1f4466" /><rect x="9" y="5" width="1" height="1" fill="#e8f1ff" opacity="0.6" /></>)}
+      {tile("grass", "#5fae3e", <><rect x="3" y="4" width="2" height="1" fill="#4c9632" /><rect x="11" y="10" width="2" height="1" fill="#4c9632" /><rect x="7" y="13" width="1" height="1" fill="#79c853" /><rect x="13" y="2" width="1" height="1" fill="#79c853" /></>)}
+      {tile("dirt", "#c98a4b", <><rect x="2" y="3" width="2" height="1" fill="#b87a3d" /><rect x="10" y="9" width="3" height="1" fill="#b87a3d" /><rect x="6" y="13" width="1" height="1" fill="#dba061" /></>)}
+      {tile("redwood", "#8e2f2a", <><rect width="16" height="1" fill="#7a2622" /><rect y="8" width="16" height="1" fill="#7a2622" /><rect x="5" y="1" width="1" height="7" fill="#7a2622" /><rect x="12" y="9" width="1" height="7" fill="#7a2622" /></>)}
+      {tile("oak", "#b97a45", <><rect width="16" height="1" fill="#a36a3a" /><rect y="8" width="16" height="1" fill="#a36a3a" /><rect x="9" y="1" width="1" height="7" fill="#a36a3a" /><rect x="3" y="9" width="1" height="7" fill="#a36a3a" /></>)}
+      {tile("checker", "#e9ecf2", <><rect width="8" height="8" fill="#9aa3b5" /><rect x="8" y="8" width="8" height="8" fill="#9aa3b5" /></>)}
+      {tile("greytile", "#c9ced8", <><rect width="16" height="1" fill="#b2b8c4" /><rect width="1" height="16" fill="#b2b8c4" /></>)}
+      {tile("soil", "#7a5233", <><rect x="3" y="3" width="2" height="1" fill="#6a4529" /><rect x="10" y="11" width="2" height="1" fill="#6a4529" /></>)}
+      {tile("stone", "#9a9488", <><rect width="16" height="1" fill="#857f74" /><rect width="1" height="8" fill="#857f74" /><rect x="8" y="8" width="1" height="8" fill="#857f74" /><rect y="8" width="16" height="1" fill="#857f74" /></>)}
+      {tile("pond", "#3d8fd1", <><rect x="3" y="5" width="4" height="1" fill="#6fb6ec" /><rect x="10" y="11" width="3" height="1" fill="#6fb6ec" /></>)}
     </defs>
+  );
+}
+
+/** Drzewo z korony i pnia (kanciaste koło z pikseli). */
+function Tree({ x, y }: { x: number; y: number }) {
+  return (
+    <g>
+      <rect x={x + 6} y={y + 16} width="6" height="8" fill="#6b3f1f" />
+      <rect x={x + 2} y={y} width="14" height="18" fill="#2f7a34" />
+      <rect x={x} y={y + 4} width="18" height="10" fill="#2f7a34" />
+      <rect x={x + 4} y={y + 2} width="6" height="4" fill="#4fa346" />
+      <rect x={x + 12} y={y + 12} width="2" height="2" fill="#c0392b" />
+    </g>
+  );
+}
+
+/** Natura dookoła wioski: rząd drzew u góry i u dołu, krzaki i kwiaty na bokach. */
+function Nature() {
+  const trees: [number, number][] = [];
+  for (let x = 4; x < VIEW_W - 16; x += 26) trees.push([x, 4], [x + 10, VIEW_H - 26]);
+  for (let y = 40; y < VIEW_H - 40; y += 34) trees.push([-2, y]);
+  for (let y = 56; y < VIEW_H - 40; y += 34) trees.push([VIEW_W - 16, y]);
+  return (
+    <g>
+      {trees.map(([x, y]) => (
+        <Tree key={`${x}-${y}`} x={x} y={y} />
+      ))}
+    </g>
   );
 }
 
@@ -92,16 +114,18 @@ function Interior({ room }: { room: Room }) {
   return (
     <g>
       {/* ściany i podłoga */}
-      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={glass ? "#2a6a8f" : "#4a5578"} stroke="#8fdcff" strokeOpacity="0.8" strokeWidth="2" />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={glass ? "#9fd6e8" : "#9a5b2c"} stroke="#5c3416" strokeWidth="2" />
       <rect x={r.x + WALL} y={r.y + WALL} width={r.w - 2 * WALL} height={r.h - 2 * WALL} fill={FLOOR[room.id]} />
       {/* górna ściana widoczna "od frontu", jak w grach z widokiem z góry */}
-      <rect x={r.x + WALL} y={r.y + WALL} width={r.w - 2 * WALL} height="10" fill={glass ? "#3d8fb8" : "#2b3554"} />
-      {/* okna z widokiem na gwiazdy w górnej ścianie */}
+      <rect x={r.x + WALL} y={r.y + WALL} width={r.w - 2 * WALL} height="10" fill={glass ? "#cbeaf3" : "#e8dcc4"} />
+      <rect x={r.x + WALL} y={r.y + WALL + 9} width={r.w - 2 * WALL} height="2" fill="#b49a74" />
+      {/* okienka w górnej ścianie: niebieskie szybki w drewnianej ramie */}
       {Array.from({ length: Math.floor((r.w - 2 * WALL) / 48) }, (_, i) => (
         <g key={i}>
-          <rect x={r.x + WALL + 16 + i * 48} y={r.y + WALL + 2} width="20" height="6" fill="#070b1a" />
-          <rect x={r.x + WALL + 20 + i * 48} y={r.y + WALL + 4} width="1" height="1" fill="#e8f1ff" />
-          <rect x={r.x + WALL + 30 + i * 48} y={r.y + WALL + 3} width="1" height="1" fill="#8cefff" />
+          <rect x={r.x + WALL + 16 + i * 48} y={r.y + WALL + 1} width="14" height="8" fill="#6b4020" />
+          <rect x={r.x + WALL + 17 + i * 48} y={r.y + WALL + 2} width="5" height="6" fill="#59b7e6" />
+          <rect x={r.x + WALL + 24 + i * 48} y={r.y + WALL + 2} width="5" height="6" fill="#59b7e6" />
+          <rect x={r.x + WALL + 18 + i * 48} y={r.y + WALL + 3} width="1" height="2" fill="#d9f2ff" />
         </g>
       ))}
       {/* drzwi na ścieżkę + schodki */}
@@ -109,7 +133,7 @@ function Interior({ room }: { room: Room }) {
         <>
           <rect x={doorX} y={r.y + r.h - WALL - 1} width={2 * TILE} height={WALL + 2} fill={FLOOR[room.id]} />
           {[0, 1].map((i) => (
-            <rect key={i} x={doorX + 2} y={r.y + r.h + 1 + i * 6} width={2 * TILE - 4} height="4" fill="#38e1ff" opacity="0.7" />
+            <rect key={i} x={doorX + 2} y={r.y + r.h + 1 + i * 6} width={2 * TILE - 4} height="4" fill="#d8b07a" stroke="#8a5428" strokeWidth="1" />
           ))}
         </>
       ) : (
@@ -127,6 +151,8 @@ function Interior({ room }: { room: Room }) {
 }
 
 /* ---------- małe meble (współrzędne w pikselach wewnątrz pokoju) ---------- */
+
+const BLANKETS = ["#e46a8a", "#4f8fe0", "#f2a33a", "#6cc46a", "#b08cff", "#ff8080", "#38e1ff", "#f2c230"];
 
 function Bed({ x, y, blanket }: { x: number; y: number; blanket: string }) {
   return (
@@ -190,14 +216,15 @@ function Console({ x, y, w = 40 }: { x: number; y: number; w?: number }) {
 function Furniture({ id, w, h }: { id: RoomId; w: number; h: number }) {
   switch (id) {
     case "habitat":
-      // Siedem łóżek: każdy człowiek ma swoje (pozycje wspólne z walk.ts).
+      // Piętnaście łóżek w dwóch rzędach: każdy człowiek z załogi ma swoje (pozycje wspólne z walk.ts).
       return (
         <g>
-          {["#e46a8a", "#4f8fe0", "#f2a33a", "#6cc46a", "#b08cff", "#ff8080", "#38e1ff"].map((c, i) => (
-            <Bed key={c} x={BED_X(i)} y={BED_Y} blanket={c} />
+          {Array.from({ length: CREW.filter((a) => a.organic).length }, (_, i) => (
+            <Bed key={i} x={BED_X(i)} y={BED_ROW_Y(i)} blanket={BLANKETS[i % BLANKETS.length]} />
           ))}
-          <rect x={w / 2 - 50} y={h - 80} width="100" height="44" fill="#5a3a88" />
-          <rect x={w / 2 - 44} y={h - 74} width="88" height="32" fill="#7a5ab0" />
+          <rect x={w / 2 - 50} y={h - 80} width="100" height="44" fill="#e2a72e" />
+          <rect x={w / 2 - 46} y={h - 76} width="92" height="36" fill="#c0392b" />
+          <rect x={w / 2 - 42} y={h - 72} width="84" height="28" fill="none" stroke="#e2a72e" strokeWidth="1" />
           <Shelf x={w - 30} y={h - 40} />
           <Plant x={8} y={h - 30} />
         </g>
@@ -215,7 +242,7 @@ function Furniture({ id, w, h }: { id: RoomId; w: number; h: number }) {
           <rect x={w - 32} y="10" width="26" height="40" fill="#f3f4f8" stroke="#9aa0ad" />
           <rect x={w - 30} y="28" width="22" height="2" fill="#9aa0ad" />
           {TABLES(h).map((t, i) => (
-            <Table key={i} x={t.x} y={t.y} chairs={[["#e04b4b", "#f2c230"], ["#f2c230", "#e04b4b"], ["#3d7fd9", "#3d7fd9"], ["#e04b4b", "#f2c230"]][i]} />
+            <Table key={i} x={t.x} y={t.y} chairs={[["#e04b4b", "#f2c230"], ["#f2c230", "#e04b4b"], ["#3d7fd9", "#3d7fd9"]][i % 3]} />
           ))}
         </g>
       );
@@ -324,118 +351,113 @@ function Furniture({ id, w, h }: { id: RoomId; w: number; h: number }) {
   }
 }
 
-/** Star Park: taras widokowy pod szklaną kopułą z hologramem planety, ławkami i kosmicznymi roślinami. */
+/** Star Park: zielony skwer z drzewami, stawem, ławkami i kwiatami (serce wioski). */
 function Park({ room }: { room: Room }) {
   const r = px(room);
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2 - 10;
   return (
     <g>
-      {/* taras widokowy pod szklaną kopułą */}
-      <rect x={r.x + 4} y={r.y + 4} width={r.w - 8} height={r.h - 8} fill="url(#glassfloor)" stroke="#8fdcff" strokeOpacity="0.8" strokeWidth="2" />
-      <rect x={cx - 8} y={r.y} width="16" height={r.h} fill="url(#deck)" />
+      {/* trawnik z niskim żywopłotem i ścieżką przez środek */}
+      <rect x={r.x + 4} y={r.y + 4} width={r.w - 8} height={r.h - 8} fill="url(#grass)" stroke="#2f7a34" strokeWidth="4" />
+      <rect x={cx - 8} y={r.y} width="16" height={r.h} fill="url(#dirt)" />
+      {/* staw z kamiennym brzegiem */}
+      <rect x={cx - 34} y={cy - 22} width="68" height="44" fill="#9a9488" />
+      <rect x={cx - 30} y={cy - 18} width="60" height="36" fill="url(#pond)" />
+      <rect x={cx - 6} y={cy - 4} width="10" height="6" fill="#4fa346" />
+      <rect x={cx - 3} y={cy - 6} width="4" height="2" fill="#ff8fb1" />
       {[
-        [r.x + 14, r.y + r.h - 70],
-        [r.x + r.w - 34, r.y + r.h - 70],
-        [r.x + 14, r.y + 60],
-        [r.x + r.w - 34, r.y + 60],
+        [r.x + 12, r.y + 14],
+        [r.x + r.w - 30, r.y + 14],
+        [r.x + 12, r.y + 96],
+        [r.x + r.w - 30, r.y + 96],
       ].map(([x, y]) => (
-        <g key={`p${x}-${y}`}>
-          <rect x={x} y={y + 10} width="20" height="10" fill="#3a3f6b" />
-          <rect x={x + 2} y={y} width="16" height="10" fill="#5cf2b5" />
-          <rect x={x + 6} y={y - 4} width="8" height="4" fill="#b08cff" />
-        </g>
+        <Tree key={`t${x}-${y}`} x={x} y={y} />
       ))}
-      {/* holograficzna fontanna: mała planeta z pierścieniem */}
-      <rect x={cx - 34} y={cy - 26} width="68" height="52" fill="#2b3554" stroke="#38e1ff" strokeOpacity="0.7" />
-      <rect x={cx - 28} y={cy - 20} width="56" height="40" fill="#0c1a33" />
-      <rect x={cx - 10} y={cy - 10} width="20" height="20" fill="#ff8a5c" className="blink-slow" />
-      <rect x={cx - 6} y={cy - 10} width="8" height="6" fill="#ffc08a" />
-      <rect x={cx - 22} y={cy - 1} width="44" height="3" fill="#ff5fd9" opacity="0.8" />
+      {/* ławki */}
       {[
         [r.x + 16, r.y + r.h - 40],
         [r.x + r.w - 52, r.y + r.h - 40],
       ].map(([x, y]) => (
         <g key={x}>
           <rect x={x} y={y} width="36" height="8" fill="#a5672f" />
+          <rect x={x} y={y + 2} width="36" height="1" fill="#c98a4b" />
           <rect x={x} y={y + 8} width="4" height="6" fill="#6b4020" />
           <rect x={x + 32} y={y + 8} width="4" height="6" fill="#6b4020" />
         </g>
       ))}
+      {/* kwiaty */}
       {[
-        [r.x + 20, r.y + 20],
-        [r.x + r.w - 26, r.y + 20],
-      ].map(([x, y]) => (
-        <g key={x}>
-          <rect x={x + 2} y={y} width="3" height="24" fill="#4a4f5e" />
-          <rect x={x - 1} y={y - 6} width="9" height="7" fill="#38e1ff" />
-        </g>
-      ))}
-      {[
-        [r.x + 30, r.y + 70, "#ff6b8a"],
-        [r.x + 40, r.y + 80, "#fff07a"],
-        [r.x + r.w - 40, r.y + 74, "#b08cff"],
-        [r.x + r.w - 30, r.y + 86, "#ff6b8a"],
+        [r.x + 34, r.y + 70, "#ff6b8a"],
+        [r.x + 44, r.y + 80, "#fff07a"],
+        [r.x + r.w - 44, r.y + 74, "#b08cff"],
+        [r.x + r.w - 34, r.y + 86, "#ff6b8a"],
+        [r.x + 30, r.y + r.h - 60, "#fff07a"],
+        [r.x + r.w - 40, r.y + r.h - 62, "#ff6b8a"],
       ].map(([x, y, c]) => (
-        <rect key={`${x}-${y}`} x={x as number} y={y as number} width="5" height="5" fill={c as string} />
-      ))}
-    </g>
-  );
-}
-
-/** Dekoracje w kosmosie wokół stacji: planeta, księżyc, satelita, asteroidy i migające gwiazdy. */
-function SpaceDecor() {
-  const twinkles = [
-    [40, 12],
-    [300, 8],
-    [520, 14],
-    [760, 6],
-    [980, 18],
-    [6, 300],
-    [1012, 420],
-    [200, 624],
-    [640, 630],
-    [900, 626],
-  ];
-  return (
-    <g>
-      {/* planeta w prawym górnym rogu i księżyc w lewym dolnym (ucięte przez krawędź mapy) */}
-      <PixelCircle cx={VIEW_W - 16} cy={4} r={34} color="#3b6fd6" shade="#5a9cf0" />
-      <rect x={VIEW_W - 92} y="10" width="92" height="4" fill="#ff5fd9" opacity="0.7" />
-      <PixelCircle cx={10} cy={VIEW_H - 8} r={22} color="#9aabcb" shade="#c3cde0" />
-      {/* satelita */}
-      <g transform={`translate(${VIEW_W / 2 - 30} 6)`}>
-        <rect x="0" y="6" width="18" height="10" fill="#38e1ff" />
-        <rect x="42" y="6" width="18" height="10" fill="#38e1ff" />
-        <rect x="18" y="10" width="24" height="2" fill="#9aabcb" />
-        <rect x="24" y="4" width="12" height="14" fill="#e8f1ff" />
-        <rect x="28" y="1" width="4" height="4" fill="#ff8080" className="blink-slow" />
-      </g>
-      {/* asteroidy */}
-      {[
-        [300, 618, 14],
-        [760, 622, 10],
-        [4, 120, 10],
-      ].map(([x, y, s]) => (
         <g key={`${x}-${y}`}>
-          <rect x={x} y={y} width={s} height={s} fill="#6b5a4a" />
-          <rect x={x + 2} y={y + 2} width="3" height="3" fill="#4a3d32" />
+          <rect x={x as number} y={y as number} width="4" height="4" fill={c as string} />
+          <rect x={(x as number) + 1} y={(y as number) + 4} width="2" height="3" fill="#2f7a34" />
         </g>
       ))}
-      {twinkles.map(([x, y], i) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width="3" height="3" fill={i % 2 ? "#8cefff" : "#ffffff"} className="blink-slow" />
-      ))}
     </g>
   );
 }
 
-/** Koło z "pikseli": poziome paski 4 px, więc krawędź jest schodkowa jak w grach pixel-art. */
-function PixelCircle({ cx, cy, r, color, shade }: { cx: number; cy: number; r: number; color: string; shade: string }) {
-  const rows = [];
-  for (let dy = -r; dy < r; dy += 4) {
-    const half = Math.floor(Math.sqrt(r * r - (dy + 2) * (dy + 2)) / 4) * 4;
-    rows.push(<rect key={dy} x={cx - half} y={cy + dy} width={half * 2} height="4" fill={color} />);
-    if (dy < -r / 3) rows.push(<rect key={`s${dy}`} x={cx - half} y={cy + dy} width={Math.max(4, half / 2)} height="4" fill={shade} />);
-  }
-  return <g>{rows}</g>;
+/**
+ * Rzeczy gracza na mapie: jej łóżko w sypialni (kołdra w kolorze jej akcentu) i to, co kupiła w sklepie.
+ * Osobna warstwa nad TownArt, bo TownArt jest stały, a to zmienia się w trakcie gry.
+ */
+export function PlayerDecor({ blanket, owned }: { blanket: string; owned: readonly ItemId[] }) {
+  const habitat = px(getRoom("habitat"));
+  const lounge = px(getRoom("lounge"));
+  const hx = habitat.x + WALL;
+  const hy = habitat.y + WALL;
+  const w = habitat.w - 2 * WALL;
+  const h = habitat.h - 2 * WALL;
+  const bed = PLAYER_BED(w);
+  const has = (item: ItemId) => owned.includes(item);
+  return (
+    <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} shapeRendering="crispEdges" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-testid="player-decor">
+      <g transform={`translate(${hx} ${hy})`}>
+        <Bed x={bed.x} y={bed.y} blanket={blanket} />
+        {/* Lepsze łóżko: grubszy materac i druga poduszka. */}
+        {has("bunk") && (
+          <>
+            <rect x={bed.x - 2} y={bed.y - 2} width="30" height="2" fill="#f0b44c" />
+            <rect x={bed.x + 2} y={bed.y + 2} width="22" height="4" fill="#e8f1ff" />
+          </>
+        )}
+        {has("plant") && (
+          <g>
+            <Plant x={bed.x + 4} y={bed.y + 44} />
+            <rect x={bed.x + 6} y={bed.y + 42} width="2" height="2" fill="#8cefff" />
+            <rect x={bed.x + 16} y={bed.y + 40} width="2" height="2" fill="#8cefff" />
+          </g>
+        )}
+        {has("espresso") && (
+          <g>
+            <rect x={bed.x - 18} y={bed.y + 44} width="14" height="16" fill="#2f3340" />
+            <rect x={bed.x - 16} y={bed.y + 47} width="10" height="4" fill="#ff7a3d" />
+            <rect x={bed.x - 14} y={bed.y + 54} width="6" height="4" fill="#ffffff" />
+          </g>
+        )}
+        {has("shower") && (
+          <g>
+            <rect x={w - 34} y={h - 92} width="28" height="36" fill="#7fc4e8" opacity="0.75" />
+            <rect x={w - 34} y={h - 92} width="28" height="4" fill="#cfd4de" />
+            <rect x={w - 24} y={h - 86} width="8" height="2" fill="#38e1ff" />
+          </g>
+        )}
+      </g>
+      {has("arcade") && (
+        <g transform={`translate(${lounge.x + WALL} ${lounge.y + WALL})`}>
+          <rect x={lounge.w - 2 * WALL - 28} y={lounge.h - 2 * WALL - 66} width="20" height="30" fill="#6b3fa0" />
+          <rect x={lounge.w - 2 * WALL - 25} y={lounge.h - 2 * WALL - 62} width="14" height="10" fill="#38e1ff" />
+          <rect x={lounge.w - 2 * WALL - 22} y={lounge.h - 2 * WALL - 48} width="3" height="3" fill="#f0b44c" />
+          <rect x={lounge.w - 2 * WALL - 16} y={lounge.h - 2 * WALL - 48} width="3" height="3" fill="#ff5fd9" />
+        </g>
+      )}
+    </svg>
+  );
 }

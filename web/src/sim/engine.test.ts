@@ -59,7 +59,9 @@ describe("tick", () => {
       if (a.id === "okafor") return { ...a, room: "tower", mood: 20, fatigue: 0, hunger: 0 };
       if (a.id === "kral") return { ...a, room: "lifesupport", fatigue: 0, hunger: 0 };
       if (a.id === "sato") return { ...a, room: "clinic", fatigue: 0, hunger: 0 };
-      return a; // IRIS na mostku
+      if (a.id === "iris") return a; // IRIS na mostku
+      // Reszta śpi (bardzo zmęczona), żeby w sterowni nie było nikogo poza IRIS.
+      return { ...a, room: "habitat", action: "sleeping", goal: "sleep", targetRoom: "habitat", fatigue: 95 };
     });
     const next = tick({ ...world, agents }, {}, calm);
     const okafor = getAgent(next, "okafor");

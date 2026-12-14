@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CREW } from "@/sim/station";
-import { advance, buildRoute, doorInside, doorOutside, routeLength, spotFor, targetFor } from "./walk";
+import { advance, buildRoute, doorInside, doorOutside, nextSpeed, routeLength, spotFor, targetFor } from "./walk";
 
 describe("walk: trasy przez drzwi", () => {
   it("z pokoju do pokoju idzie przez oba wejścia i korytarz, nigdy na skróty przez ścianę", () => {
@@ -51,5 +51,29 @@ describe("walk: advance", () => {
     const done = advance(half.pos, half.route, 100);
     expect(done.pos).toEqual({ x: 10, y: 10 });
     expect(done.route).toHaveLength(0);
+  });
+});
+
+describe("nextSpeed (płynny start i hamowanie)", () => {
+  it("rusza stopniowo, a nie od razu pełnym tempem", () => {
+    const first = nextSpeed(0, 70, 500, 1 / 60);
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(70 * 0.3);
+    // Po ~0,5 s jest już prawie pełne tempo.
+    let v = 0;
+    for (let i = 0; i < 30; i++) v = nextSpeed(v, 70, 500, 1 / 60);
+    expect(v).toBeGreaterThan(70 * 0.95);
+  });
+
+  it("zwalnia tuż przed celem, ale nigdy nie staje w miejscu", () => {
+    let v = 70;
+    for (let i = 0; i < 60; i++) v = nextSpeed(v, 70, 2, 1 / 60);
+    expect(v).toBeLessThan(70 * 0.5);
+    expect(v).toBeGreaterThanOrEqual(70 * 0.3 - 0.01);
+  });
+
+  it("nie zależy od liczby klatek: 2 klatki po 1/60 s ≈ 1 klatka po 1/30 s", () => {
+    const twoSteps = nextSpeed(nextSpeed(0, 70, 500, 1 / 60), 70, 500, 1 / 60);
+    expect(nextSpeed(0, 70, 500, 1 / 30)).toBeCloseTo(twoSteps, 6);
   });
 });
