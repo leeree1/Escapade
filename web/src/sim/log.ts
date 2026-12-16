@@ -4,7 +4,7 @@ import type { World } from "./types";
 /** Ile wpisów trzyma dziennik stacji (tyle samo co silnik). */
 const LOG_SIZE = 40;
 
-/** Dopisuje wpisy do dziennika (najnowsze na początku, jak w silniku). Używa tego gra gracza i biuro AI. */
+/** Dopisuje wpisy do dziennika (najnowsze na początku, jak w silniku). Używają tego zadania i budowy (sim/projects.ts). */
 export function appendLog(world: World, texts: readonly string[]): World {
   if (texts.length === 0) return world;
   const clock = stationClock(world.tick);

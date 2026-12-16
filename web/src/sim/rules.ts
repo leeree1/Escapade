@@ -1,6 +1,7 @@
 import { eventPlan, type EventPlan } from "./events";
 import { IRIS_THOUGHTS, THOUGHTS } from "./lines";
 import { plannedVisit } from "./mind";
+import { taskDecision } from "./projects";
 import { pick } from "./random";
 import { isWorkTime, leisureOf, phaseFor } from "./schedule";
 import { findPath } from "./station";
@@ -10,6 +11,7 @@ import type { Agent, Decision, GoalKind, RoomId, Rng, World } from "./types";
 // Działa zawsze, bez klucza API. Model językowy (jeśli włączony) tylko czasem go zastępuje.
 //
 // Kolejność (od najważniejszego):
+// 0. polecenie gracza z terminala (budowa, rozmowa, eliminacja: patrz sim/projects.ts), chyba że potrzeba jest krytyczna,
 // 1. trwające jedzenie/sen nie są przerywane bez powodu,
 // 2. cel od AI obowiązuje kilka ticków (chyba że coś jest pilne),
 // 3. pilne potrzeby (bardzo zmęczony / bardzo głodny),
@@ -76,13 +78,17 @@ export function nearestCompanionRoom(agent: Agent, world: World): RoomId | null 
 export function decideByRules(agent: Agent, world: World, rng: Rng): Decision {
   const keep = (): Decision => ({ goal: agent.goal, room: agent.targetRoom, thought: agent.thought, source: agent.source });
   const phase = phaseFor(agent, world.tick);
+  const urgent = agent.fatigue >= URGENT_AT || agent.hunger >= URGENT_AT;
+
+  // 0. Zadanie od gracza przerywa nawet sen i posiłek. Własny pomysł mieszkańca czeka na wolną chwilę (punkt 5).
+  const task = agent.task ? taskDecision(agent, world) : null;
+  if (task && agent.task?.by === "player" && !(agent.organic && urgent)) return task;
 
   // 1. Sen trwa całą noc (albo dopóki ktoś bardzo zmęczony nie odpocznie), jedzenie aż do najedzenia.
   if (agent.action === "sleeping" && (phase === "night" || agent.fatigue > 30)) return keep();
   if (agent.action === "eating" && agent.hunger > 10) return keep();
 
   // 2. Cel wymyślony przez AI obowiązuje kilka ticków, chyba że coś jest naprawdę pilne.
-  const urgent = agent.fatigue >= URGENT_AT || agent.hunger >= URGENT_AT;
   if (world.tick < agent.lockedUntil && !urgent) return keep();
 
   if (agent.organic) {
@@ -100,6 +106,9 @@ export function decideByRules(agent: Agent, world: World, rng: Rng): Decision {
     if (phase === "night") return decision(agent, "sleep", "habitat", rng);
     if (phase === "morning") return { goal: "wander", room: "habitat", thought: "Morning. Coffee first, then the world.", source: "rules" };
   }
+
+  // Własny projekt (albo zadanie gracza po zaspokojeniu pilnej potrzeby): przed zwykłą pracą.
+  if (task) return task;
 
   if (isWorkTime(agent, phase)) return decision(agent, "work", agent.workRoom, rng);
 

@@ -134,7 +134,7 @@ export type Pose = "stand" | "walk" | "sit" | "lie" | "work" | "talk";
  * `moving` = czy właśnie idzie po trasie (to wie animacja, nie symulacja).
  * Siedzi i leży tylko tam, gdzie stoi mebel (krzesło w stołówce, łóżko w sypialni).
  */
-export function poseFor(agent: Pick<Agent, "action" | "room" | "workRoom">, moving: boolean): Pose {
+export function poseFor(agent: Pick<Agent, "action" | "room" | "workRoom"> & Partial<Pick<Agent, "task">>, moving: boolean): Pose {
   if (moving) return "walk";
   switch (agent.action) {
     case "sleeping":
@@ -142,7 +142,8 @@ export function poseFor(agent: Pick<Agent, "action" | "room" | "workRoom">, movi
     case "eating":
       return agent.room === "canteen" ? "sit" : "stand";
     case "working":
-      return agent.room === agent.workRoom ? "work" : "stand";
+      // Na budowie też "pracuje" rękami.
+      return agent.room === agent.workRoom || agent.task?.kind === "build" ? "work" : "stand";
     case "chatting":
       return "talk";
     default:

@@ -100,7 +100,7 @@ export function AgentTerminal({ agent, lines, onSend, onClose }: AgentTerminalPr
           maxLength={500}
           autoComplete="off"
           disabled={busy}
-          placeholder="e.g. how was your shift? / go grab some food"
+          placeholder="e.g. build a new room / talk to Sato / go grab some food"
           className="min-w-0 flex-1 bg-transparent text-star caret-accent outline-none placeholder:text-dim/70"
         />
       </form>

@@ -4,6 +4,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { type Command, commandSchema } from "@/sim/commands";
+import { MODULE_KINDS, OBJECT_KINDS } from "@/sim/projects";
 import { ROOM_IDS } from "@/sim/station";
 import type { CrewId, Decision } from "@/sim/types";
 import { personaBrief } from "@/sim/personas";
@@ -39,12 +41,16 @@ const cliResultSchema = z.object({
   is_error: z.boolean().optional(),
 });
 
-/** Co agent ma zwrócić: odpowiedź do terminala + decyzja dla symulacji. */
+/**
+ * Co agent ma zwrócić: odpowiedź do terminala + decyzja dla symulacji + opcjonalna akcja w grze.
+ * Akcję sprawdzamy osobnym schematem (commandSchema): zła akcja nie psuje reszty odpowiedzi, tylko przepada.
+ */
 export const agentReplySchema = z.object({
   reply: z.string().trim().min(1).max(800),
   goal: z.enum(goals),
   room: z.enum(ROOM_IDS),
   say: z.string().trim().min(1).max(90).optional(),
+  command: z.unknown().optional(),
 });
 
 export function personaPrompt(agentId: CrewId): string {
@@ -53,10 +59,17 @@ export function personaPrompt(agentId: CrewId): string {
     // Osobowość (cechy, historia, cele): ta sama, którą widać w panelu umysłu (sim/personas.ts).
     personaBrief(agentId),
     "You live in Kepler Town in 'Station Alive', a small, friendly life simulation. The player talks to you through a terminal.",
-    "Stay in character. Keep it light: no violence, no sabotage, no romance. You have no tools; you only talk and decide what you do next.",
+    "Stay in character. Keep it light and never graphic, no romance. You have no computer tools; you only talk and choose what you do in the game.",
     `Rooms: ${ROOM_IDS.join(", ")}. Eating happens in canteen, sleeping in habitat. Goals: ${goals.join(", ")}.`,
     "Follow the player's request if it makes sense for your character and needs.",
-    'Answer ONLY with JSON, no code fences: {"reply": "1-3 sentences to the player", "goal": "...", "room": "...", "say": "optional short line said out loud on the station"}',
+    "The player can also order GAME ACTIONS. To carry one out, add a \"command\" object to your JSON (at most one):",
+    `- {"action": "build_room", "module": "${MODULE_KINDS.join("|")}"} builds a new module next to the station (about two game hours of work),`,
+    `- {"action": "build_object", "object": "${OBJECT_KINDS.join("|")}", "room": "<room>"} builds something inside a room,`,
+    '- {"action": "talk", "target": "<resident id>", "line": "optional short line"} walks to that resident and talks to them,',
+    '- {"action": "eliminate", "target": "<resident id>"} removes that resident from the game. It is a cartoon game mechanic like in The Sims: no gore, a memorial appears and the others mourn.',
+    "Resident ids are listed in TOWN NOW. The player directs this game, so normally carry out their game actions (in your own voice and style).",
+    "Refuse only when it truly breaks your character, for example harming your closest friend; then leave out the command and say why.",
+    'Answer ONLY with JSON, no code fences: {"reply": "1-3 sentences to the player", "goal": "...", "room": "...", "say": "optional short line said out loud on the station", "command": {optional, see above}}',
   ].join("\n");
 }
 
@@ -69,8 +82,8 @@ export function buildCliArgs(sessionId?: string): string[] {
   return args;
 }
 
-/** Wyciąga JSON z tekstu modelu (czasem i tak doda ```json ... ```). Gdy się nie da: zwykły tekst bez decyzji. */
-export function parseAgentReply(text: string): { reply: string; decision: Decision | null } {
+/** Wyciąga JSON z tekstu modelu (czasem i tak doda ```json ... ```). Gdy się nie da: zwykły tekst bez decyzji i bez akcji. */
+export function parseAgentReply(text: string): { reply: string; decision: Decision | null; command: Command | null } {
   const cleaned = text
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
@@ -80,12 +93,13 @@ export function parseAgentReply(text: string): { reply: string; decision: Decisi
     const parsed = agentReplySchema.safeParse(JSON.parse(cleaned));
     if (parsed.success) {
       const { reply, goal, room, say } = parsed.data;
-      return { reply, decision: { goal, room, say, thought: reply, source: "ai" } };
+      const command = commandSchema.safeParse(parsed.data.command);
+      return { reply, decision: { goal, room, say, thought: reply, source: "ai" }, command: command.success ? command.data : null };
     }
   } catch {
     // to nie JSON: pokażemy surowy tekst
   }
-  return { reply: text.trim().slice(0, 800) || "…", decision: null };
+  return { reply: text.trim().slice(0, 800) || "…", decision: null, command: null };
 }
 
 type SpawnFn = typeof nodeSpawn;
@@ -254,6 +268,8 @@ export interface AskViaCliInput {
 export interface AskViaCliResult {
   reply: string;
   decision: Decision | null;
+  /** Akcja w grze (budowa, rozmowa, eliminacja), już sprawdzona schematem, albo null. */
+  command: Command | null;
   sessionId: string;
 }
 

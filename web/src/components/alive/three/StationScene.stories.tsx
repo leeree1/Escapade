@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 import { stepGame } from "@/sim/game";
+import { addTown, eliminate, startModule, startObject } from "@/sim/projects";
 import { createRng } from "@/sim/random";
 import { createWorld } from "@/sim/station";
 import type { World } from "@/sim/types";
@@ -47,4 +48,20 @@ export const FollowSelected: Story = {
 /** "Ogranicz ruch": pozy bez machania kończynami, bez dryfu gwiazd. */
 export const ReducedMotion: Story = {
   args: { world: worldAfter(60), reduced: true },
+};
+
+/** Budowy z poleceń w terminalu: gotowe moduły przy pokładzie, moduł w budowie (rusztowanie), obiekty i pomnik. */
+export const ConstructionAndMemorial: Story = {
+  args: {
+    world: (() => {
+      let world = addTown(worldAfter(60));
+      world = startModule(world, "kral", "player", "workshop").world;
+      world = startModule(world, "haddad", "player", "arcade").world;
+      world = startObject(world, "mendez", "player", "fountain", "plaza").world;
+      world = startObject(world, "okafor", "player", "statue", "plaza").world;
+      // Dwie budowy kończymy od razu, żeby było widać gotowy moduł i gotowy obiekt.
+      world = { ...world, projects: world.projects!.map((p, i) => (i % 2 === 0 ? { ...p, work: p.needed, doneAt: world.tick } : { ...p, work: Math.floor(p.needed / 2) })) };
+      return eliminate(world, "brooks", "tanaka");
+    })(),
+  },
 };

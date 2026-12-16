@@ -247,10 +247,13 @@ export function getAgent(world: World, id: AgentId): Agent {
 /**
  * Zapis, w którym brakuje któregoś z ośmiorga mieszkańców, dostaje brakujące osoby tak,
  * jakby właśnie zaczynali dzień (bez zmiany reszty świata). Kolejność jak w CREW.
+ * Kto odszedł z gry (world.fallen), ten nie wraca.
  */
 export function withFullCrew(world: World): World {
-  const have = new Set(world.agents.map((a) => a.id));
+  const have = new Set([...world.agents.map((a) => a.id), ...(world.fallen ?? []).map((f) => f.id)]);
   if (CREW.every((c) => have.has(c.id))) return world;
-  const fresh = createWorld().agents.map((a) => world.agents.find((b) => b.id === a.id) ?? { ...a, action: "idle" as const, goal: "wander" as const, thought: "New day in Kepler Town." });
+  const fresh = createWorld()
+    .agents.filter((a) => !world.fallen?.some((f) => f.id === a.id))
+    .map((a) => world.agents.find((b) => b.id === a.id) ?? { ...a, action: "idle" as const, goal: "wander" as const, thought: "New day in Kepler Town." });
   return { ...world, agents: fresh };
 }

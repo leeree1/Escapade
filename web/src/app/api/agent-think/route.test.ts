@@ -3,6 +3,8 @@ import { toThinkRequest } from "@/sim/brain";
 import { createWorld } from "@/sim/station";
 import { GET, POST } from "./route";
 
+const GLOBAL_THINK_LIMIT = 60; // musi zgadzać się z route.ts
+
 let ip = 0;
 function post(body: unknown) {
   ip += 1;
@@ -47,5 +49,14 @@ describe("/api/agent-think", () => {
     const response = await POST(post(toThinkRequest(createWorld(), "kral")));
     expect(response.status).toBe(429);
     expect(await response.json()).toMatchObject({ decision: null, source: "rules" });
+  });
+
+  // Ostatni test w pliku: zużywa wspólny budżet serwera.
+  it("z kluczem: zmiana x-forwarded-for nie omija wspólnego limitu serwera", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const statuses: number[] = [];
+    for (let i = 0; i <= GLOBAL_THINK_LIMIT; i++) statuses.push((await POST(post("{}"))).status);
+    // Każde żądanie ma inne "IP", a mimo to po wyczerpaniu budżetu przychodzi 429.
+    expect(statuses.at(-1)).toBe(429);
   });
 });

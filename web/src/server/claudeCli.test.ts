@@ -50,11 +50,22 @@ describe("parseAgentReply", () => {
     expect(parseAgentReply(text)).toEqual({
       reply: "On my way!",
       decision: { goal: "chat", room: "lifesupport", say: "Kral, coffee?", thought: "On my way!", source: "ai" },
+      command: null,
     });
   });
 
+  it("akcja w grze przechodzi przez schemat zod, a zła akcja przepada bez psucia odpowiedzi", () => {
+    const build = parseAgentReply('{"reply":"On it.","goal":"work","room":"plaza","command":{"action":"build_room","module":"gym"}}');
+    expect(build.command).toEqual({ action: "build_room", module: "gym" });
+    const bad = parseAgentReply('{"reply":"Hm.","goal":"work","room":"plaza","command":{"action":"launch_nukes","target":"kral"}}');
+    expect(bad.command).toBeNull();
+    expect(bad.decision).not.toBeNull();
+    const unknownResident = parseAgentReply('{"reply":"Ok.","goal":"wander","room":"plaza","command":{"action":"eliminate","target":"player"}}');
+    expect(unknownResident.command).toBeNull();
+  });
+
   it("zwykły tekst albo zły pokój = odpowiedź bez decyzji", () => {
-    expect(parseAgentReply("Just text")).toEqual({ reply: "Just text", decision: null });
+    expect(parseAgentReply("Just text")).toEqual({ reply: "Just text", decision: null, command: null });
     expect(parseAgentReply('{"reply":"x","goal":"eat","room":"mars"}').decision).toBeNull();
   });
 });

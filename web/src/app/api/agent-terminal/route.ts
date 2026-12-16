@@ -8,7 +8,8 @@ import { formatIssues } from "@/server/validation";
 // /api/agent-terminal: terminal agenta oparty na lokalnym Claude Code CLI.
 // GET  → { available: true, token, cli } tylko na localhost w trybie dev; inaczej available: false.
 //        cli = wynik `claude --version` (działa / dlaczego nie), żeby od razu było widać problem.
-// POST → { reply, decision, sessionId } dla wiadomości gracza do jednego agenta.
+// POST → { reply, decision, command, sessionId } dla wiadomości gracza do jednego agenta.
+//        command = akcja w grze (budowa, rozmowa, eliminacja) sprawdzona zodem albo null; wykonuje ją przeglądarka (sim/commands.ts).
 // Ta trasa uruchamia program na komputerze, więc jest zamknięta na wszystko poza localhost.
 
 const limiter = createRateLimiter({ limit: 20, windowMs: 60_000 });

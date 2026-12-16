@@ -101,7 +101,7 @@ export function furniture(id: RoomId): Prim[] {
   const { w, h } = interiorPx(id);
   switch (id) {
     case "habitat": {
-      const beds = CREW.filter((c) => c.organic).length + 1; // + łóżko gracza
+      const beds = CREW.filter((c) => c.organic).length + 1; // + jedno łóżko zapasowe (dla gościa)
       return [
         ...Array.from({ length: beds }, (_, i) => bed(id, BED_X(i), BED_ROW_Y(i), BLANKETS[i % BLANKETS.length])).flat(),
         block(id, w / 2 - 50, h - 80, 100, 44, 0.03, "#c0392b"),

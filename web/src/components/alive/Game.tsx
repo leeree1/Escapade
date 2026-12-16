@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addMinds } from "@/sim/mind";
+import { addTown } from "@/sim/projects";
 import { clearGame, loadGame, resumeSeed, saveGame } from "@/sim/save";
 import { createWorld, withFullCrew } from "@/sim/station";
 import type { World } from "@/sim/types";
@@ -34,7 +35,8 @@ export function Game() {
   useEffect(() => {
     const save = loadGame(window.localStorage);
     const seed = save ? resumeSeed(save.seed, save.world.tick) : Date.now() >>> 0;
-    const world = save ? addMinds(withFullCrew(save.world)) : addMinds(createWorld());
+    // addTown: stare zapisy dostają puste listy budów i pomników (bezpieczna migracja bez zmiany wersji zapisu).
+    const world = addTown(save ? addMinds(withFullCrew(save.world)) : addMinds(createWorld()));
     // Brak zapisu (pierwsza wizyta, stara wersja, uszkodzone dane) = od razu nowa gra z ośmioma mieszkańcami.
     if (!save) saveGame(window.localStorage, world, seed);
     setScreen({ kind: "playing", world, seed, key: Date.now() });
@@ -44,7 +46,7 @@ export function Game() {
     latest.current = null;
     clearGame(window.localStorage);
     const seed = Date.now() >>> 0;
-    const world = addMinds(createWorld());
+    const world = addTown(addMinds(createWorld()));
     saveGame(window.localStorage, world, seed);
     setScreen({ kind: "playing", world, seed, key: Date.now() });
   }

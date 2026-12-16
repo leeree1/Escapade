@@ -1,4 +1,5 @@
 import { currentStep } from "@/sim/mind";
+import { taskLabel } from "@/sim/projects";
 import { getRoom } from "@/sim/station";
 import type { AgentId, World } from "@/sim/types";
 import { ACTION_ICON, ACTION_LABEL } from "./labels";
@@ -25,6 +26,7 @@ export function ResidentList({ world, onSelect }: ResidentListProps) {
         {crew.map((agent) => {
           const mind = world.minds?.[agent.id];
           const step = mind ? currentStep(mind, world.tick) : null;
+          const task = taskLabel(world, agent);
           return (
             <li key={agent.id}>
               <button
@@ -41,7 +43,7 @@ export function ResidentList({ world, onSelect }: ResidentListProps) {
                     <PixelIcon name={ACTION_ICON[agent.action]} className="ml-auto shrink-0 text-dim" />
                   </span>
                   <span className="block truncate font-mono text-[11px] text-dim">
-                    {agent.speech ? `“${agent.speech}”` : step ? step.label : `${ACTION_LABEL[agent.action]} · ${getRoom(agent.room).name}`}
+                    {agent.speech ? `“${agent.speech}”` : task ? task : step ? step.label : `${ACTION_LABEL[agent.action]} · ${getRoom(agent.room).name}`}
                   </span>
                 </span>
               </button>

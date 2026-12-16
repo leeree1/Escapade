@@ -3,7 +3,8 @@ import { stepGame } from "./game";
 import { createRng } from "./random";
 import { clearGame, loadGame, parseSave, resumeSeed, SAVE_KEY, saveGame, serializeSave } from "./save";
 import { addMinds } from "./mind";
-import { createWorld } from "./station";
+import { addTown, eliminate, startModule, startObject } from "./projects";
+import { createWorld, withFullCrew } from "./station";
 
 /** Mały "localStorage" w pamięci (Map), żeby test nie potrzebował przeglądarki. */
 function memoryStorage() {
@@ -49,6 +50,35 @@ describe("zapis gry (save)", () => {
     const loaded = parseSave(serializeSave(world, 6));
     expect(loaded?.world.minds?.kral?.memories.length).toBeGreaterThan(0);
     expect(loaded?.world).toEqual(JSON.parse(JSON.stringify(world)));
+  });
+
+  it("budowy, zadania i pomniki zapisują się i wracają bez zmian", () => {
+    let world = addTown(addMinds(createWorld()));
+    world = startModule(world, "kral", "player", "workshop").world;
+    world = startObject(world, "mendez", "self", "plant", "plaza").world;
+    world = eliminate(world, "brooks", "haddad");
+    const rng = createRng(2);
+    for (let i = 0; i < 20; i++) world = stepGame(world, {}, rng);
+    const loaded = parseSave(serializeSave(world, 2));
+    expect(loaded?.world.fallen?.[0].id).toBe("haddad");
+    expect(loaded?.world).toEqual(JSON.parse(JSON.stringify(world)));
+  });
+
+  it("stary zapis (bez budów i pomników) dalej się wczytuje, a odeszli nie wracają po migracji", () => {
+    const old = JSON.parse(serializeSave(playedWorld(), 1));
+    expect(old.world.projects).toBeUndefined();
+    const loaded = parseSave(JSON.stringify(old));
+    expect(loaded).not.toBeNull();
+    expect(addTown(loaded!.world)).toMatchObject({ projects: [], fallen: [] });
+    const gone = eliminate(addTown(createWorld()), "brooks", "kral");
+    expect(withFullCrew(gone).agents.map((a) => a.id)).not.toContain("kral");
+  });
+
+  it("zła budowa w zapisie (nieznany moduł) = null", () => {
+    const world = startModule(addTown(createWorld()), "kral", "player", "gym").world;
+    const data = JSON.parse(serializeSave(world, 1));
+    data.world.projects[0].kind = "death-star";
+    expect(parseSave(JSON.stringify(data))).toBeNull();
   });
 
   it("nowa gra czyści zapis", () => {

@@ -10,6 +10,11 @@ import { formatIssues } from "@/server/validation";
 
 // Limit chroni płatny klucz: przeglądarka pyta co kilka ticków, więc 12 na minutę wystarczy.
 const limiter = createRateLimiter({ limit: 12, windowMs: 60_000 });
+// x-forwarded-for może podać sam klient, więc limit "na IP" da się obejść, zmieniając nagłówek.
+// Dlatego jest też wspólny budżet na cały serwer: żadne fałszowanie IP nie przekroczy go,
+// a po jego wyczerpaniu wszyscy po prostu wracają do darmowych reguł.
+const GLOBAL_THINK_LIMIT = 60; // test w route.test.ts zakłada tę wartość
+const globalLimiter = createRateLimiter({ limit: GLOBAL_THINK_LIMIT, windowMs: 60_000 });
 
 export function GET() {
   return Response.json({ mode: process.env.GEMINI_API_KEY ? "ai" : "rules" });
@@ -21,7 +26,8 @@ export async function POST(request: Request) {
     return Response.json({ decision: null, source: "rules" });
   }
 
-  const limit = limiter(clientKey(request));
+  const perClient = limiter(clientKey(request));
+  const limit = perClient.allowed ? globalLimiter("all") : perClient;
   if (!limit.allowed) {
     return Response.json(
       { decision: null, source: "rules", message: "AI brain is resting (rate limit)." },

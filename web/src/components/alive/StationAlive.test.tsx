@@ -55,7 +55,7 @@ describe("StationAlive", () => {
     expect(within(screen.getByRole("region", { name: "Mind of Tomas Kral" })).getByText(/Right away, commander./)).toBeInTheDocument();
   });
 
-  it("gdy terminal jest niedostępny, pokazuje powód, a symulacja działa dalej", async () => {
+  it("gdy terminal jest niedostępny, pokazuje powód, a polecenia wykonują darmowe reguły", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const services = terminal({ getStatus: vi.fn().mockResolvedValue({ available: false, message: "The agent terminal works only on localhost." }) });
     render(<StationAlive brain={rulesOnlyBrain} terminal={services} />);
@@ -63,9 +63,33 @@ describe("StationAlive", () => {
     await user.click(screen.getByRole("button", { name: /IRIS/ }));
     await user.click(screen.getByRole("button", { name: "Talk through the terminal" }));
     const term = screen.getByRole("region", { name: "Terminal: IRIS" });
-    await user.type(within(term).getByRole("textbox"), "hello{Enter}");
-    expect(within(term).getByText("The agent terminal works only on localhost.")).toBeInTheDocument();
+    expect(within(term).getByText(/works only on localhost/)).toBeInTheDocument();
+    await user.type(within(term).getByRole("textbox"), "zbuduj nowy pokój{Enter}");
     expect(services.send).not.toHaveBeenCalled();
+    expect(within(term).getByText(/building an Observatory next to the Life Support/)).toBeInTheDocument();
+    // Zadanie widać w panelu umysłu (z przyciskiem odwołania).
+    expect(screen.getByText(/Building the Observatory · 0%/)).toBeInTheDocument();
+  });
+
+  it("akcja od Claude (eliminate) zabiera mieszkańca z gry i zostawia wpis w dzienniku", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const services = terminal({
+      send: vi.fn().mockResolvedValue({ reply: "As you wish.", decision: null, command: { action: "eliminate", target: "okafor" }, sessionId: "a6996c8b-cc63-491a-953b-dc23e501f657" }),
+    });
+    render(<StationAlive brain={rulesOnlyBrain} terminal={services} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    await user.click(screen.getByRole("button", { name: /Tomas Kral/ }));
+    await user.click(screen.getByRole("button", { name: "Talk through the terminal" }));
+    const term = screen.getByRole("region", { name: "Terminal: Tomas Kral" });
+    await user.type(within(term).getByRole("textbox"), "zabij Okafor{Enter}");
+    expect(await within(term).findByText(/going after Okafor/)).toBeInTheDocument();
+
+    // O 06:00 oboje są w Habitat: eliminacja w następnym ticku.
+    await act(() => vi.advanceTimersByTimeAsync(BASE_TICK_MS));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText("Residents · 7")).toBeInTheDocument();
+    expect(screen.getAllByText(/Kral eliminated Okafor/).length).toBeGreaterThan(0);
   });
 
   it("gdy `claude --version` nie działa, nagłówek prosi o sprawdzenie CLI i pokazuje powód", async () => {

@@ -8,6 +8,7 @@ import { isActive } from "@/sim/events";
 import { ROOMS } from "@/sim/station";
 import type { AgentId, World } from "@/sim/types";
 import { syncWalker, type Walker } from "../walk";
+import { buildLabels, buildPrims } from "./builds";
 import { FLOOR_COLOR, type Prim, type Shape, stationPrims } from "./furniture";
 import { Resident } from "./Resident";
 import { approach, labelFor, roomBox, toWorld, WORLD_D, WORLD_W } from "./station3d";
@@ -17,6 +18,7 @@ import { approach, labelFor, roomBox, toWorld, WORLD_D, WORLD_W } from "./statio
 //   ├─ światła + kosmos (gwiazdy, planeta z pierścieniem)
 //   ├─ pokład stacji: płyta + podłogi pokoi (klikalne) + tabliczki z nazwami
 //   ├─ meble i ściany: kilka InstancedMesh (jedna siatka na kształt, setki kopii)
+//   ├─ budowy i pomniki: <Builds> (moduły na działkach przy pokładzie, obiekty w pokojach)
 //   ├─ mieszkańcy: <Resident> z ruchem z walk.ts
 //   └─ kamera: OrbitControls (+ opcjonalne śledzenie wybranej osoby)
 // Symulacja (sim/) nic nie wie o 3D: dostajemy zwykły obiekt World.
@@ -37,8 +39,9 @@ export interface StationSceneProps {
   onFail?: (reason: string) => void;
 }
 
-const START_CAMERA = new THREE.Vector3(0, 26, 29);
-const START_TARGET = new THREE.Vector3(0, 0, 1.5);
+// Kamera startowa obejmuje też pas działek na nowe moduły przed pokładem (od strony gracza).
+const START_CAMERA = new THREE.Vector3(0, 36, 44);
+const START_TARGET = new THREE.Vector3(0, 0, 6.5);
 
 export default function StationScene(props: StationSceneProps) {
   const { onFail } = props;
@@ -85,6 +88,7 @@ function SceneContent({ world, selectedId, onSelect, running = true, tickMs = 40
       <Space reduced={reduced} />
       <Deck />
       <StaticPrims />
+      <Builds projects={world.projects} fallen={world.fallen} />
       {event?.kind === "birthday" && <Party />}
       {event?.kind === "meteor" && <Meteors reduced={reduced} />}
 
@@ -244,6 +248,53 @@ function PrimBatch({ prims, glow }: { prims: Prim[]; glow: boolean }) {
     <instancedMesh ref={ref} args={[SHAPE_GEO[prims[0].shape], undefined, prims.length]} raycast={() => null}>
       {glow ? <meshBasicMaterial toneMapped={false} /> : <meshStandardMaterial flatShading roughness={0.8} metalness={0.05} />}
     </instancedMesh>
+  );
+}
+
+/* ---------- budowy i pomniki ---------- */
+
+/** Jeden materiał na kolor (budów jest kilkadziesiąt brył, więc zwykłe siatki wystarczą, bez instancingu). */
+const buildMats = new Map<string, THREE.Material>();
+function buildMat(color: string, glow: boolean): THREE.Material {
+  const key = `${color}:${glow}`;
+  let mat = buildMats.get(key);
+  if (!mat) {
+    mat = glow ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.8 });
+    buildMats.set(key, mat);
+  }
+  return mat;
+}
+
+function Builds({ projects, fallen }: Pick<World, "projects" | "fallen">) {
+  // Przeliczamy tylko, gdy zmieni się lista budów albo pomników (reducery zostawiają tę samą tablicę, jeśli nic się nie stało).
+  const prims = useMemo(() => buildPrims({ projects, fallen }), [projects, fallen]);
+  const labels = useMemo(() => buildLabels({ projects, fallen }), [projects, fallen]);
+  return (
+    <group>
+      {prims.map((p, i) => (
+        <mesh
+          key={i}
+          geometry={SHAPE_GEO[p.shape]}
+          material={buildMat(p.color, Boolean(p.glow))}
+          position={[p.x, p.y, p.z]}
+          scale={[p.sx, p.sy, p.sz]}
+          rotation={[0, p.rotY ?? 0, 0]}
+          raycast={() => null}
+        />
+      ))}
+      {labels.map((label) => (
+        <Html key={label.key} position={[label.x, label.y, label.z]} center zIndexRange={[8, 5]} style={{ pointerEvents: "none" }}>
+          <div className="r3d-build" data-kind={label.kind}>
+            <span>{label.text}</span>
+            {label.kind === "progress" && (
+              <span className="r3d-build-bar" aria-hidden="true">
+                <span style={{ width: `${label.progress ?? 0}%` }} />
+              </span>
+            )}
+          </div>
+        </Html>
+      ))}
+    </group>
   );
 }
 

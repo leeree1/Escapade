@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MODULE_KINDS, OBJECT_KINDS, PLOTS, SLOTS_PER_ROOM } from "./projects";
 import { AGENT_IDS, ROOM_IDS } from "./station";
 import type { World } from "./types";
 
@@ -17,6 +18,23 @@ const room = z.enum(ROOM_IDS);
 const need = z.number().min(0).max(100);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 const features = ["cap", "goggles", "bun", "leaf", "helmet", "chef", "headphones", "hologram", "short", "long", "ponytail", "spiky", "curly"] as const;
+
+// Zadania, budowy i pomniki (sim/projects.ts). Wszystkie pola są opcjonalne, więc zapisy sprzed tej funkcji
+// wczytują się bez zmian (bez podbijania SAVE_VERSION), a gra dokłada brakujące pola przez addTown.
+const origin = z.enum(["player", "self"]);
+const taskSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("build"),
+    projectId: z.number().int(),
+    room,
+    plot: z.number().int().min(0).max(PLOTS.length - 1).optional(),
+    slot: z.number().int().min(0).max(SLOTS_PER_ROOM - 1).optional(),
+    by: origin,
+    since: z.number().int(),
+  }),
+  z.object({ kind: z.literal("talk"), target: z.enum(agentIds), room, line: z.string().max(90).optional(), by: origin, since: z.number().int() }),
+  z.object({ kind: z.literal("harm"), target: z.enum(agentIds), room, by: origin, since: z.number().int() }),
+]);
 
 const agentSchema = z.object({
   id: z.enum(agentIds),
@@ -41,6 +59,33 @@ const agentSchema = z.object({
   talk: z
     .object({ with: z.enum(agentIds), tone: z.enum(["warm", "neutral", "quarrel"]), topic: z.string().max(80).optional(), told: z.boolean().optional() })
     .nullable(),
+  task: taskSchema.nullable().optional(),
+});
+
+const projectBase = {
+  id: z.number().int().min(1),
+  name: z.string().min(1).max(60),
+  builder: z.enum(agentIds),
+  room,
+  by: origin,
+  startedAt: z.number().int(),
+  work: z.number().int().min(0),
+  needed: z.number().int().min(1),
+  doneAt: z.number().int().nullable(),
+};
+const projectSchema = z.discriminatedUnion("type", [
+  z.object({ ...projectBase, type: z.literal("module"), kind: z.enum(MODULE_KINDS), plot: z.number().int().min(0).max(PLOTS.length - 1) }),
+  z.object({ ...projectBase, type: z.literal("object"), kind: z.enum(OBJECT_KINDS), slot: z.number().int().min(0).max(SLOTS_PER_ROOM - 1) }),
+]);
+const lookSchema = z.object({ suit: hex, trousers: hex, skin: hex, hair: hex, accent: hex, feature: z.enum(features) });
+const fallenSchema = z.object({
+  id: z.enum(agentIds),
+  name: z.string().min(1).max(40),
+  role: z.string(),
+  room,
+  tick: z.number().int(),
+  by: z.enum(agentIds).nullable(),
+  look: lookSchema,
 });
 
 // Umysły mieszkańców. Pole jest opcjonalne, więc starsze zapisy dalej się wczytują (wersja zapisu się nie zmienia),
@@ -95,6 +140,10 @@ export const worldSchema = z.object({
   calmUntil: z.number().int(),
   bonds: z.record(z.string(), z.number().min(-100).max(100)),
   minds: z.partialRecord(z.enum(agentIds), mindSchema).optional(),
+  // 7 działek + 9 pokoi x 3 miejsca = najwięcej 34 budowy; zapas na porzucone w trakcie zapisu.
+  projects: z.array(projectSchema).max(60).optional(),
+  nextProjectId: z.number().int().min(1).optional(),
+  fallen: z.array(fallenSchema).max(agentIds.length).optional(),
 });
 
 const saveSchema = z.object({

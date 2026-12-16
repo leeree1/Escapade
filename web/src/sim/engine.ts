@@ -55,6 +55,11 @@ export function applyNeeds(agent: Agent, alone: boolean, eventMood = 0): Agent {
   return { ...agent, hunger: clamp(hunger), fatigue: clamp(fatigue), mood: clamp(mood) };
 }
 
+/** Do kogo idzie mieszkaniec z zadaniem "talk" (albo null). */
+function talkTarget(agent: Agent): AgentId | null {
+  return agent.task?.kind === "talk" ? agent.task.target : null;
+}
+
 export function tick(world: World, overrides: Partial<Record<AgentId, Decision>>, rng: Rng): World {
   const now = world.tick + 1;
   const clock = stationClock(now);
@@ -70,7 +75,8 @@ export function tick(world: World, overrides: Partial<Record<AgentId, Decision>>
 
   // 1. Decyzje i ruch: każdy agent robi krok w stronę celu albo zaczyna czynność na miejscu.
   let agents = world.agents.map((agent): Agent => {
-    const override = overrides[agent.id];
+    // Kto ma zadanie (polecenie z terminala, własny projekt), ten je wykonuje: cel z AI go nie odciąga.
+    const override = agent.task ? undefined : overrides[agent.id];
     const choice = override ? normalizeDecision(agent, override) : decideByRules(agent, live, rng);
 
     const room = agent.room === choice.room ? agent.room : nextRoom(agent.room, choice.room);
@@ -111,20 +117,24 @@ export function tick(world: World, overrides: Partial<Record<AgentId, Decision>>
 
   // 2. Rozmowy: w każdym pokoju z co najmniej dwiema przytomnymi osobami może paść krótka wymiana zdań.
   for (const room of new Set(agents.map((a) => a.room))) {
-    const present = agents.filter((a) => a.room === room && a.action !== "sleeping" && a.action !== "walking" && !a.speech);
+    // Polecenie "porozmawiaj z X": kto dotarł do X, zaczyna rozmowę od razu (i budzi śpiącego).
+    const ready = (a: Agent) => a.room === room && a.action !== "walking" && !a.speech;
+    const seeker = agents.find((a) => ready(a) && a.task?.kind === "talk" && agents.some((b) => b.id === talkTarget(a) && ready(b)));
+    const sought = seeker ? talkTarget(seeker) : null;
+    const present = agents.filter((a) => ready(a) && (a.action !== "sleeping" || a.id === sought));
     if (present.length < 2) continue;
 
     // W pracy rozmawia się rzadko, przy jedzeniu i wieczorem częściej, a kto szuka towarzystwa, zaczyna od razu.
     // Z umysłami mówcę losujemy spośród szukających rozmowy (inaczej na imprezie mówiłaby tylko pierwsza osoba z listy).
     const chatters = present.filter((a) => a.goal === "chat");
-    const chatter = world.minds && chatters.length > 1 ? pick(chatters, rng) : chatters[0];
+    const chatter = seeker ? undefined : world.minds && chatters.length > 1 ? pick(chatters, rng) : chatters[0];
     const atWork = present.every((a) => a.action === "working");
-    if (!chatter && rng() >= (atWork ? 0.08 : 0.25)) continue;
+    if (!seeker && !chatter && rng() >= (atWork ? 0.08 : 0.25)) continue;
 
-    const speaker = chatter ?? pick(present, rng);
+    const speaker = seeker ?? chatter ?? pick(present, rng);
     const others = present.filter((a) => a.id !== speaker.id);
     // Z umysłami: kto przyszedł kogoś odwiedzić (plan dnia), rozmawia właśnie z tą osobą.
-    const planned = world.minds ? plannedPartner(live, speaker.id) : null;
+    const planned = sought ?? (world.minds ? plannedPartner(live, speaker.id) : null);
     const listener = others.find((a) => a.id === planned) ?? pick(others, rng);
     // Relacja i nastrój decydują, czy rozmowa będzie miła, zwykła, czy skończy się kłótnią.
     const bond = getBond(bonds, speaker.id, listener.id);
@@ -132,8 +142,11 @@ export function tick(world: World, overrides: Partial<Record<AgentId, Decision>>
     const tone: Tone = quarrel ? "quarrel" : bondLabel(bond) === "friend" ? "warm" : "neutral";
     const host = live.agents.find((a) => a.id === event?.hostId);
     // Z umysłami: zamiast zdania z banku mówca opowiada plotkę, której słuchacz jeszcze nie zna (sim/mind.ts).
-    const gossip = world.minds && !quarrel ? gossipFor(live, speaker, listener) : null;
+    // Zdanie podyktowane w terminalu ("powiedz Kralowi, że...") ma pierwszeństwo przed plotką i bankiem zdań.
+    const ordered = speaker.task?.kind === "talk" && speaker.task.target === listener.id ? speaker.task.line : undefined;
+    const gossip = world.minds && !quarrel && !ordered ? gossipFor(live, speaker, listener) : null;
     const line =
+      ordered ??
       gossip?.line ??
       pick(chatLines(speaker, event, world.tick, quarrel), rng)
         .replace("{name}", shortName(listener))
@@ -180,7 +193,7 @@ export function tick(world: World, overrides: Partial<Record<AgentId, Decision>>
   bonds = growTogether(bonds, agents);
 
   const newEntries: LogEntry[] = events.map((text, i) => ({ id: world.nextLogId + i, tick: now, text: `${clock} ${text}` }));
-  // `...world` na początku: pola, których silnik nie zna (np. biuro AI), przechodzą do następnego ticka bez zmian.
+  // `...world` na początku: pola, których silnik nie zna (umysły, budowy, pomniki), przechodzą do następnego ticka bez zmian.
   return {
     ...world,
     tick: now,

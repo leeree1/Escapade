@@ -133,7 +133,7 @@ function Feature({ look }: { look: Look }) {
           <P x={7} y={3} w={1} h={2} c={look.accent} />
         </>
       );
-    // Fryzury z kreatora postaci. Włosy z tyłu głowy są po lewej (ludzik patrzy w prawo).
+    // Dodatkowe fryzury (zostały po dawnym kreatorze postaci; załoga ich nie używa, ale typ Feature je zna). Włosy z tyłu głowy są po lewej (ludzik patrzy w prawo).
     case "long":
       return (
         <>

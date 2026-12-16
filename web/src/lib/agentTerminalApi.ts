@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toThinkRequest } from "@/sim/brain";
+import { type Command, commandSchema } from "@/sim/commands";
 import { ROOM_IDS } from "@/sim/station";
 import type { CrewId, Decision, World } from "@/sim/types";
 
@@ -29,6 +30,8 @@ const replySchema = z.object({
       source: z.literal("ai"),
     })
     .nullable(),
+  // Starszy serwer nie wysyła akcji: brak = null.
+  command: commandSchema.nullable().optional(),
 });
 
 const errorSchema = z.object({ message: z.string() });
@@ -46,6 +49,7 @@ export async function getTerminalStatus(fetchImpl: typeof fetch = fetch): Promis
 export interface TerminalReply {
   reply: string;
   decision: Decision | null;
+  command: Command | null;
   sessionId: string;
 }
 
@@ -75,5 +79,5 @@ export async function sendToAgent(
   }
   const parsed = replySchema.safeParse(data);
   if (!parsed.success) throw new Error("The server returned an invalid reply.");
-  return parsed.data;
+  return { ...parsed.data, command: parsed.data.command ?? null };
 }

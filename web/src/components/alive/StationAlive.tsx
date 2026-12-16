@@ -9,6 +9,8 @@ import { EVENT_TITLE, isActive } from "@/sim/events";
 import { createRng } from "@/sim/random";
 import { createWorld, stationClock } from "@/sim/station";
 import { addMinds } from "@/sim/mind";
+import { applyCommand, type Command, describeCommand, respondByRules } from "@/sim/commands";
+import { addTown, cancelTask, taskLabel } from "@/sim/projects";
 import { applyMindResult, nextMindJob } from "@/sim/mindJobs";
 import { askMind } from "@/lib/mindApi";
 import type { AgentId, CrewId, Decision, World } from "@/sim/types";
@@ -35,12 +37,20 @@ export interface TerminalServices {
 
 const defaultTerminal: TerminalServices = { getStatus: getTerminalStatus, send: sendToAgent };
 
-/** Pierwsza linijka terminala: czy Claude CLI działa, a jeśli nie, to dlaczego. */
+const HINT = "Try: build a new room · make a statue in the park · talk to Sato · eliminate Kral";
+
+/** Czy terminal może pytać Claude CLI. Bez tego odpowiadają darmowe reguły (respondByRules). */
+function claudeReady(status: TerminalStatus | null): status is Extract<TerminalStatus, { available: true }> {
+  return Boolean(status?.available && status.cli?.ok !== false);
+}
+
+/** Pierwsze linijki terminala: czy Claude CLI działa (a jeśli nie, to dlaczego) i przykłady poleceń. */
 function welcome(status: TerminalStatus | null): TerminalLine[] {
-  if (!status) return [{ kind: "system", text: "Checking the local Claude Code CLI…" }];
-  if (!status.available) return [{ kind: "error", text: `${status.message} They follow their routine.` }];
-  if (status.cli && !status.cli.ok) return [{ kind: "error", text: `Check Claude CLI: ${status.cli.reason}` }];
-  return [{ kind: "system", text: "Connected through the local Claude Code CLI. Talk to this resident or ask them to do something." }];
+  const hint: TerminalLine = { kind: "system", text: HINT };
+  if (!status) return [{ kind: "system", text: "Checking the local Claude Code CLI…" }, hint];
+  if (!status.available) return [{ kind: "system", text: `${status.message} Simple commands still work (rules).` }, hint];
+  if (status.cli && !status.cli.ok) return [{ kind: "error", text: `Check Claude CLI: ${status.cli.reason} Simple commands still work (rules).` }, hint];
+  return [{ kind: "system", text: "Connected through the local Claude Code CLI. Talk to this resident or ask them to do something." }, hint];
 }
 
 interface StationAliveProps {
@@ -61,7 +71,7 @@ interface StationAliveProps {
  * odpala tick co kilka sekund, czasem pyta mózg AI i rysuje wynik.
  */
 export function StationAlive({ brain: brainProp, terminal = defaultTerminal, initialWorld, seed = 442, onWorldChange, onNewGame }: StationAliveProps) {
-  const [world, setWorld] = useState<World>(() => initialWorld ?? addMinds(createWorld()));
+  const [world, setWorld] = useState<World>(() => addTown(initialWorld ?? addMinds(createWorld())));
   const [confirmReset, setConfirmReset] = useState(false);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
@@ -206,23 +216,45 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
     setTerminalOpen(false);
   }
 
-  // Wiadomość z terminala: Claude odpowiada w roli agenta, a jego decyzja zadziała w następnym ticku.
+  /**
+   * Akcja z terminala (budowa, rozmowa, eliminacja): czysty reducer applyCommand.
+   * Wynik liczymy najpierw na najnowszym świecie (do komunikatu), a potem ten sam reducer idzie do setWorld.
+   */
+  function runCommand(agentId: CrewId, command: Command) {
+    const outcome = applyCommand(worldRef.current, agentId, command, "player");
+    if (!outcome.ok) {
+      addLines(agentId, { kind: "error", text: `✗ ${describeCommand(command, worldRef.current)}: ${outcome.message}` });
+      return;
+    }
+    worldRef.current = outcome.world;
+    setWorld((current) => applyCommand(current, agentId, command, "player").world);
+    addLines(agentId, { kind: "system", text: `→ ${outcome.message}` });
+  }
+
+  /** Odpowiedź modelu albo reguł: tekst do terminala, potem akcja w grze albo nowy cel na następny tick. */
+  function handleReply(agentId: CrewId, result: { reply: string; command: Command | null; decision: Decision | null }) {
+    addLines(agentId, { kind: "reply", text: result.reply });
+    if (result.command) runCommand(agentId, result.command);
+    else if (result.decision) {
+      pending.current[agentId] = result.decision;
+      addLines(agentId, { kind: "system", text: `→ new goal: ${GOAL_LABEL[result.decision.goal]} (${result.decision.room})` });
+    }
+  }
+
+  // Wiadomość z terminala: Claude odpowiada w roli agenta i wybiera akcję. Bez Claude (albo po błędzie) odpowiadają reguły.
   async function sendFromTerminal(agentId: CrewId, message: string) {
     addLines(agentId, { kind: "input", text: message });
-    if (!terminalStatus?.available) {
-      addLines(agentId, { kind: "error", text: terminalStatus?.message ?? "The terminal is not ready yet." });
+    if (!claudeReady(terminalStatus)) {
+      handleReply(agentId, respondByRules(worldRef.current, agentId, message));
       return;
     }
     try {
       const result = await terminal.send({ agentId, message, sessionId: sessions.current[agentId], world: worldRef.current, token: terminalStatus.token });
       sessions.current[agentId] = result.sessionId;
-      addLines(agentId, { kind: "reply", text: result.reply });
-      if (result.decision) {
-        pending.current[agentId] = result.decision;
-        addLines(agentId, { kind: "system", text: `→ new goal: ${GOAL_LABEL[result.decision.goal]} (${result.decision.room})` });
-      }
+      handleReply(agentId, result);
     } catch (error) {
-      addLines(agentId, { kind: "error", text: `${error instanceof Error ? error.message : "Error."} They follow their routine.` });
+      addLines(agentId, { kind: "error", text: `${error instanceof Error ? error.message : "Error."} Answering with simple rules.` });
+      handleReply(agentId, respondByRules(worldRef.current, agentId, message));
     }
   }
 
@@ -372,6 +404,20 @@ export function StationAlive({ brain: brainProp, terminal = defaultTerminal, ini
                     onClose={() => setSelectedId(null)}
                     actions={
                       <div className="flex flex-col gap-2">
+                        {/* Bieżące zadanie (z terminala albo własny pomysł) z możliwością odwołania. */}
+                        {taskLabel(world, selected) && (
+                          <p className="flex items-center gap-2 font-mono text-xs text-accent" role="status">
+                            <PixelIcon name="working" />
+                            <span className="min-w-0 flex-1 truncate">{taskLabel(world, selected)}</span>
+                            <button
+                              type="button"
+                              onClick={() => setWorld((current) => cancelTask(current, selected.id))}
+                              className="press rounded-hud border border-line px-2 py-0.5 text-dim hover:border-line-strong hover:text-star"
+                            >
+                              Cancel
+                            </button>
+                          </p>
+                        )}
                         {!terminalOpen && (
                           <button
                             type="button"

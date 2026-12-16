@@ -44,7 +44,7 @@ export interface Look {
   feature: Feature;
 }
 
-/** Znak rozpoznawczy załogi oraz fryzury z kreatora postaci ("short" = same włosy bazowe). */
+/** Znak rozpoznawczy załogi oraz dodatkowe fryzury portretów ("short" = same włosy bazowe). */
 export type Feature =
   | "cap"
   | "goggles"
@@ -93,6 +93,59 @@ export interface Agent {
   speech: string | null;
   /** Z kim i w jakim tonie rozmawiał w tym ticku (do kolorowej ikonki w dymku) albo null. */
   talk: Talk | null;
+  /**
+   * Zadanie z polecenia gracza albo własny pomysł (budowa, rozmowa z kimś, eliminacja). Opcjonalne:
+   * starsze zapisy i testy go nie mają, a brak = zwykły dzień według reguł. Patrz sim/projects.ts.
+   */
+  task?: Task | null;
+}
+
+// ---------- Polecenia i projekty (sim/commands.ts, sim/projects.ts) ----------
+
+/** Nowe moduły stacji, które mieszkańcy mogą dobudować na wolnych działkach przy pokładzie. */
+export type ModuleKind = "observatory" | "gym" | "library" | "workshop" | "arcade" | "garden";
+/** Rzeczy, które da się postawić w istniejącym pokoju. */
+export type ObjectKind = "statue" | "bench" | "plant" | "lamp" | "telescope" | "robot" | "fountain" | "jukebox";
+
+/** Kto wymyślił zadanie: gracz w terminalu czy sam mieszkaniec. */
+export type TaskOrigin = "player" | "self";
+
+export type Task =
+  /** plot/slot powtarzamy z projektu, żeby widok wiedział, gdzie postawić budowniczego, bez szukania w świecie. */
+  | { kind: "build"; projectId: number; room: RoomId; plot?: number; slot?: number; by: TaskOrigin; since: number }
+  | { kind: "talk"; target: CrewId; room: RoomId; line?: string; by: TaskOrigin; since: number }
+  | { kind: "harm"; target: CrewId; room: RoomId; by: TaskOrigin; since: number };
+
+interface ProjectBase {
+  id: number;
+  /** Nazwa do dziennika i etykiety 3D, np. "Kral's Workshop". */
+  name: string;
+  builder: CrewId;
+  /** Pokój, w którym budowniczy pracuje (przy module: pokój, do którego moduł jest doczepiony). */
+  room: RoomId;
+  by: TaskOrigin;
+  startedAt: number;
+  /** Ile ticków pracy już włożono i ile trzeba w sumie. */
+  work: number;
+  needed: number;
+  /** Tick ukończenia albo null (w budowie). */
+  doneAt: number | null;
+}
+
+export type Project =
+  | (ProjectBase & { type: "module"; kind: ModuleKind; /** Numer działki (PLOTS w sim/projects.ts). */ plot: number })
+  | (ProjectBase & { type: "object"; kind: ObjectKind; /** Miejsce w pokoju (0-2). */ slot: number });
+
+/** Mieszkaniec, który odszedł z gry. W jego miejscu stoi pomnik. */
+export interface Fallen {
+  id: CrewId;
+  name: string;
+  role: string;
+  room: RoomId;
+  tick: number;
+  /** Kto go wyeliminował (null = nieznany powód). */
+  by: CrewId | null;
+  look: Look;
 }
 
 /** Ton rozmowy: ciepła (przyjaciele), zwykła albo kłótnia. */
@@ -214,6 +267,14 @@ export interface World {
    * (stare testy, Storybook), a gra dokłada je przez addMinds (sim/mind.ts).
    */
   minds?: Minds;
+  /**
+   * Budowy (moduły i obiekty). Opcjonalne jak umysły: bez tego pola mieszkańcy nie wymyślają własnych projektów
+   * (stare testy dalej działają tak samo), a gra dokłada je przez addTown (sim/projects.ts).
+   */
+  projects?: Project[];
+  nextProjectId?: number;
+  /** Ci, którzy odeszli (ich pomniki). */
+  fallen?: Fallen[];
 }
 
 /** Źródło losowości (wstrzykiwane, żeby testy były powtarzalne). Zwraca liczbę z [0, 1). */

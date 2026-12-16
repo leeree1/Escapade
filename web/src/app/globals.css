@@ -370,6 +370,38 @@ html {
   transform: translateX(-50%) rotate(45deg);
 }
 
+/* Etykiety budów i pomników w 3D: postęp (pasek), gotowy moduł (akcent), pomnik (spokojna szarość). */
+.r3d-build {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+  background: rgb(10 13 19 / 0.85);
+  border: 1px solid #3a4352;
+  color: #e4e7ec;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+.r3d-build[data-kind="done"] {
+  border-color: #f0b44c;
+  color: #f0b44c;
+}
+.r3d-build[data-kind="memorial"] {
+  color: #b9c0cc;
+  font-style: italic;
+}
+.r3d-build-bar {
+  height: 3px;
+  background: #2a313d;
+}
+.r3d-build-bar > span {
+  display: block;
+  height: 100%;
+  background: #f0b44c;
+}
+
 .r3d-room {
   padding: 4px 6px;
   background: rgb(10 13 19 / 0.82);

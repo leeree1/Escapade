@@ -1,3 +1,4 @@
+import { PLOTS } from "@/sim/projects";
 import { CREW, getRoom, MAP_TILES_H, MAP_TILES_W } from "@/sim/station";
 import type { Agent, AgentId, RoomId } from "@/sim/types";
 
@@ -105,8 +106,73 @@ function workstation(id: AgentId, w: number, h: number): Pt {
   }
 }
 
+/* ---------- budowy: działki na moduły i miejsca na obiekty ---------- */
+
+/** Prostokąt w pikselach planu (może wychodzić poza pokład: moduły dobudowujemy na zewnątrz). */
+export interface RectPx {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Odstęp modułu od krawędzi pokładu (px): tu jest kładka. Krawędź pokładu w 3D wystaje 20 px poza plan. */
+export const PLOT_GAP = 40;
+
+/** Działka na moduł: pod pokojem (południe) albo obok niego (zachód / wschód), w pikselach planu. */
+export function plotPx(plotId: number): RectPx {
+  const plot = PLOTS[plotId];
+  const r = roomPx(plot.attachedTo);
+  if (plot.side === "south") return { x: r.x + r.w / 2 - 80, y: VIEW_H + PLOT_GAP, w: 160, h: 120 };
+  if (plot.side === "west") return { x: -PLOT_GAP - 120, y: r.y + r.h / 2 - 80, w: 120, h: 160 };
+  return { x: VIEW_W + PLOT_GAP, y: r.y + r.h / 2 - 80, w: 120, h: 160 };
+}
+
+/** Wolne miejsca na obiekty we wnętrzu każdego pokoju (px od lewego górnego rogu podłogi), dobrane tak, żeby nie stały na meblach. */
+const SLOTS: Record<RoomId, readonly Pt[]> = {
+  habitat: [{ x: 40, y: 118 }, { x: 204, y: 118 }, { x: 130, y: 196 }],
+  canteen: [{ x: 40, y: 62 }, { x: 114, y: 62 }, { x: 188, y: 62 }],
+  clinic: [{ x: 30, y: 100 }, { x: 166, y: 100 }, { x: 40, y: 190 }],
+  tower: [{ x: 36, y: 92 }, { x: 208, y: 92 }, { x: 172, y: 194 }],
+  greenhouse: [{ x: 30, y: 160 }, { x: 98, y: 176 }, { x: 166, y: 160 }],
+  hangar: [{ x: 30, y: 130 }, { x: 166, y: 130 }, { x: 166, y: 190 }],
+  plaza: [{ x: 98, y: 178 }, { x: 46, y: 196 }, { x: 150, y: 196 }],
+  lounge: [{ x: 24, y: 100 }, { x: 140, y: 100 }, { x: 24, y: 190 }],
+  lifesupport: [{ x: 120, y: 46 }, { x: 24, y: 190 }, { x: 124, y: 190 }],
+};
+
+/** Środek miejsca na obiekt w pikselach planu. */
+export function slotPx(room: RoomId, slot: number): Pt {
+  const r = roomPx(room);
+  const p = SLOTS[room][slot] ?? SLOTS[room][0];
+  return { x: r.x + WALL + p.x, y: r.y + WALL + p.y };
+}
+
+/**
+ * Gdzie stoi budowniczy: przy obiekcie (krok obok) albo w pokoju przy ścianie od strony działki z modułem.
+ * Zawsze wewnątrz pokoju, bo poza pokładem nie ma po czym chodzić.
+ */
+export function buildSpot(room: RoomId, plot?: number, slot?: number): Pt {
+  const r = roomPx(room);
+  const inner = { x0: r.x + WALL + 10, x1: r.x + r.w - WALL - 10, y0: r.y + WALL + 10, y1: r.y + r.h - WALL - 10 };
+  const clampX = (x: number) => Math.min(inner.x1, Math.max(inner.x0, x));
+  const clampY = (y: number) => Math.min(inner.y1, Math.max(inner.y0, y));
+  if (slot !== undefined) {
+    const s = slotPx(room, slot);
+    return { x: clampX(s.x + 22), y: clampY(s.y + 6) };
+  }
+  if (plot !== undefined && PLOTS[plot]) {
+    const p = plotPx(plot);
+    const side = PLOTS[plot].side;
+    if (side === "south") return { x: clampX(p.x + p.w / 2), y: inner.y1 - 4 };
+    if (side === "west") return { x: inner.x0, y: clampY(p.y + p.h / 2) };
+    return { x: inner.x1, y: clampY(p.y + p.h / 2) };
+  }
+  return { x: (inner.x0 + inner.x1) / 2, y: (inner.y0 + inner.y1) / 2 };
+}
+
 /** Punkt, w którym ludzik stoi (albo leży), zależnie od miejsca i czynności. Zawsze ten sam dla tej samej sytuacji. */
-export function spotFor(agent: Pick<Agent, "id" | "room" | "action" | "workRoom">): Pt {
+export function spotFor(agent: Pick<Agent, "id" | "room" | "action" | "workRoom"> & Partial<Pick<Agent, "task">>): Pt {
   const r = roomPx(agent.room);
   const ox = r.x + WALL;
   const oy = r.y + WALL;
@@ -125,6 +191,10 @@ export function spotFor(agent: Pick<Agent, "id" | "room" | "action" | "workRoom"
     const dy = i >= 12 ? 4 : 18;
     return i % 2 === 0 ? { x: ox + table.x - 6, y: oy + table.y + dy } : { x: ox + table.x + 38, y: oy + table.y + dy };
   }
+  // Budowa: przy obiekcie albo przy ścianie od strony nowego modułu.
+  if (agent.action === "working" && agent.task?.kind === "build" && agent.room === agent.task.room) {
+    return buildSpot(agent.room, agent.task.plot, agent.task.slot);
+  }
   if (agent.action === "working" && agent.room === agent.workRoom) {
     const p = workstation(agent.id, w, h);
     return { x: ox + p.x, y: oy + p.y };
@@ -139,7 +209,7 @@ export function spotFor(agent: Pick<Agent, "id" | "room" | "action" | "workRoom"
  * Dokąd ma iść ludzik. Kto jest "w drodze", idzie od razu do drzwi miejsca docelowego
  * (symulacja przesuwa go o jeden pokój na tick, ale na mapie idzie płynnie korytarzem).
  */
-export function targetFor(agent: Pick<Agent, "id" | "room" | "action" | "workRoom" | "targetRoom">): Target {
+export function targetFor(agent: Pick<Agent, "id" | "room" | "action" | "workRoom" | "targetRoom"> & Partial<Pick<Agent, "task">>): Target {
   if (agent.action === "walking") {
     return { room: agent.targetRoom, inside: false, spot: doorOutside(agent.targetRoom) };
   }
@@ -243,7 +313,7 @@ export interface Walker {
  * Nowy stan świata dla jednego ludzika: pierwszy raz stawiamy go od razu na miejscu,
  * a potem liczymy nową trasę tylko wtedy, gdy zmienił się cel. Zwraca (ten sam albo nowy) obiekt Walker.
  */
-export function syncWalker(walker: Walker | undefined, agent: Pick<Agent, "id" | "room" | "action" | "workRoom" | "targetRoom">): Walker {
+export function syncWalker(walker: Walker | undefined, agent: Pick<Agent, "id" | "room" | "action" | "workRoom" | "targetRoom"> & Partial<Pick<Agent, "task">>): Walker {
   const target = targetFor(agent);
   const goal = `${target.room}:${target.inside}:${target.spot.x}:${target.spot.y}`;
   if (!walker) return { pos: target.spot, at: target, route: [], goal, facing: 1, speed: 0 };
